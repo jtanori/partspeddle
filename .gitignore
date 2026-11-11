@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Rust
+target/
+**/*.rs.bk
+Cargo.lock
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+.turbo/
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Testing
+coverage/
+.nyc_output/
+*.tsbuildinfo
+
+# Database
+*.sqlite
+*.db
+
+# Temporary
+tmp/
+temp/
+
+# Docker
+.docker/

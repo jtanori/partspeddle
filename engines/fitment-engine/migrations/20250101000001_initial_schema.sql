@@ -1,0 +1,135 @@
+-- Enable extensions
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+CREATE EXTENSION IF NOT EXISTS "pg_trgm";
+
+-- ─────────────────────────────────────────────────────────
+-- Vehicles
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE vehicles (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    make VARCHAR(50) NOT NULL,
+    model VARCHAR(100) NOT NULL,
+    year SMALLINT NOT NULL CHECK (year >= 1900 AND year <= 2100),
+    trim VARCHAR(100),
+    engine_code VARCHAR(30),
+    engine_displacement DECIMAL(3,1),
+    engine_cylinders SMALLINT,
+    transmission_type VARCHAR(20),
+    drive_type VARCHAR(10),
+    body_style VARCHAR(30),
+    region VARCHAR(20) NOT NULL DEFAULT 'USDM',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    
+    UNIQUE(make, model, year, trim, engine_code)
+);
+
+CREATE INDEX idx_vehicles_ymm ON vehicles(year, make, model);
+CREATE INDEX idx_vehicles_make_trgm ON vehicles USING gin (make gin_trgm_ops);
+CREATE INDEX idx_vehicles_model_trgm ON vehicles USING gin (model gin_trgm_ops);
+
+-- ─────────────────────────────────────────────────────────
+-- Part categories (hierarchical taxonomy)
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE part_categories (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    name VARCHAR(100) NOT NULL,
+    parent_id UUID REFERENCES part_categories(id) ON DELETE SET NULL,
+    slug VARCHAR(100) UNIQUE NOT NULL,
+    system VARCHAR(50),
+    aliases TEXT[] DEFAULT ARRAY[]::TEXT[],
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_categories_parent ON part_categories(parent_id);
+CREATE INDEX idx_categories_slug ON part_categories(slug);
+CREATE INDEX idx_categories_aliases ON part_categories USING gin (aliases);
+
+-- ─────────────────────────────────────────────────────────
+-- OEM Parts
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE oem_parts (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    part_number VARCHAR(50) NOT NULL UNIQUE,
+    part_number_normalized VARCHAR(50) NOT NULL,
+    manufacturer VARCHAR(50),
+    category_id UUID REFERENCES part_categories(id) ON DELETE SET NULL,
+    description TEXT,
+    specifications JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_oem_parts_normalized ON oem_parts(part_number_normalized);
+CREATE INDEX idx_oem_parts_category ON oem_parts(category_id);
+CREATE INDEX idx_oem_parts_manufacturer ON oem_parts(manufacturer);
+CREATE INDEX idx_oem_parts_specs ON oem_parts USING gin (specifications);
+
+-- ─────────────────────────────────────────────────────────
+-- Fitment (Part ↔ Vehicle)
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE fitment (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    oem_part_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
+    vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
+    position VARCHAR(30),
+    quantity_needed SMALLINT NOT NULL DEFAULT 1,
+    notes TEXT,
+    source VARCHAR(30) NOT NULL,
+    confidence DECIMAL(3,2) NOT NULL DEFAULT 1.0 CHECK (confidence >= 0 AND confidence <= 1),
+    verified_at TIMESTAMPTZ,
+    verified_by UUID,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    
+    UNIQUE(oem_part_id, vehicle_id, position)
+);
+
+CREATE INDEX idx_fitment_part ON fitment(oem_part_id);
+CREATE INDEX idx_fitment_vehicle ON fitment(vehicle_id);
+CREATE INDEX idx_fitment_confidence ON fitment(confidence DESC);
+
+-- ─────────────────────────────────────────────────────────
+-- Interchange (Part A ↔ Part B)
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE interchange (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    part_a_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
+    part_b_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
+    interchange_type VARCHAR(20) NOT NULL CHECK (interchange_type IN ('exact', 'compatible', 'superseded')),
+    source VARCHAR(30) NOT NULL,
+    confidence DECIMAL(3,2) NOT NULL DEFAULT 1.0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    
+    UNIQUE(part_a_id, part_b_id),
+    CHECK (part_a_id != part_b_id)
+);
+
+CREATE INDEX idx_interchange_a ON interchange(part_a_id);
+CREATE INDEX idx_interchange_b ON interchange(part_b_id);
+
+-- ─────────────────────────────────────────────────────────
+-- VIN cache (to avoid repeated NHTSA calls)
+-- ─────────────────────────────────────────────────────────
+CREATE TABLE vin_cache (
+    vin CHAR(17) PRIMARY KEY,
+    vehicle_id UUID REFERENCES vehicles(id) ON DELETE SET NULL,
+    raw_response JSONB NOT NULL,
+    decoded_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ─────────────────────────────────────────────────────────
+-- Updated_at trigger
+-- ─────────────────────────────────────────────────────────
+CREATE OR REPLACE FUNCTION update_updated_at_column()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ language 'plpgsql';
+
+CREATE TRIGGER update_vehicles_updated_at BEFORE UPDATE ON vehicles
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();
+
+CREATE TRIGGER update_oem_parts_updated_at BEFORE UPDATE ON oem_parts
+    FOR EACH ROW EXECUTE FUNCTION update_updated_at_column();

@@ -1,0 +1,9 @@
+node_modules
+dist
+build
+.next
+.turbo
+coverage
+target
+*.min.js
+pnpm-lock.yaml

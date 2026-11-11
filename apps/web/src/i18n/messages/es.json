@@ -1,0 +1,15 @@
+{
+  "common": {
+    "search": "Buscar Partes",
+    "login": "Iniciar Sesión",
+    "sell": "Vender una Parte"
+  },
+  "shipping": {
+    "customs": "Aranceles Incluidos",
+    "border_notice": "El artículo será inspeccionado en la frontera de Tijuana."
+  },
+  "chat": {
+    "placeholder": "Pregunta al yonke sobre la compatibilidad...",
+    "censored_warning": "Información de contacto eliminada para su protección."
+  }
+}

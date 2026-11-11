@@ -1,0 +1,15 @@
+{
+  "common": {
+    "search": "Search Parts",
+    "login": "Login",
+    "sell": "Sell a Part"
+  },
+  "shipping": {
+    "customs": "Customs Duty Included",
+    "border_notice": "Item will be inspected at the Tijuana border."
+  },
+  "chat": {
+    "placeholder": "Ask the yard about fitment...",
+    "censored_warning": "Contact info removed for your protection."
+  }
+}
