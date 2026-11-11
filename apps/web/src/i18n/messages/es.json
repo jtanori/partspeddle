@@ -11,5 +11,38 @@
   "chat": {
     "placeholder": "Pregunta al yonke sobre la compatibilidad...",
     "censored_warning": "Información de contacto eliminada para su protección."
+  },
+  "timeline": {
+    "paid": "Pago Asegurado",
+    "border": "Inspección en Frontera Tijuana",
+    "transit": "En Tránsito",
+    "delivered": "Entregado"
+  },
+  "status": {
+    "PENDING_PAYMENT": "Esperando Pago",
+    "PAID_ESCROW": "Fondos en Custodia",
+    "AT_BORDER": "En la Frontera",
+    "IN_TRANSIT": "En Tránsito",
+    "DELIVERED": "Entregado",
+    "COMPLETED": "Completado",
+    "CANCELLED": "Cancelado",
+    "REFUNDED": "Reembolsado"
+  },
+  "dashboard": {
+    "buyer_title": "Mis Pedidos de Partes",
+    "seller_title": "Administración del Yonke",
+    "active_listings": "Anuncios Activos",
+    "parts_sold": "Partes Vendidas",
+    "drafts": "Borradores",
+    "earnings": "Ganancias de la Plataforma",
+    "order_id": "ID del Pedido",
+    "no_orders": "Aún no tienes pedidos.",
+    "edit": "Editar",
+    "publish": "Publicar",
+    "unpublish": "Despublicar",
+    "part_title": "Nombre de la Parte",
+    "price": "Precio",
+    "status": "Estado",
+    "actions": "Acciones"
   }
 }
