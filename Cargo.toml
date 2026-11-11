@@ -1,0 +1,77 @@
+[workspace]
+resolver = "2"
+members = [
+    "engines/fitment-engine",
+    "engines/vin-engine",
+    "engines/censor-engine",
+    "engines/shipping-engine",
+    "engines/pricing-engine",
+    "engines/image-pipeline",
+    "engines/search-indexer",
+    "engines/shared/pp-telemetry",
+    "engines/shared/pp-errors",
+    "engines/shared/pp-db",
+    "engines/shared/pp-http",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+authors = ["PartsPeddle Team"]
+license = "Proprietary"
+rust-version = "1.79"
+
+[workspace.dependencies]
+# Async runtime
+tokio = { version = "1.38", features = ["full"] }
+
+# Web framework
+axum = { version = "0.7", features = ["macros", "multipart"] }
+tower = { version = "0.4", features = ["full"] }
+tower-http = { version = "0.5", features = ["cors", "trace", "compression-br", "timeout"] }
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# Database
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json", "migrate"] }
+
+# HTTP client
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+
+# Error handling
+anyhow = "1.0"
+thiserror = "1.0"
+
+# Logging & tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
+tracing-opentelemetry = "0.24"
+opentelemetry = "0.23"
+opentelemetry-otlp = "0.16"
+opentelemetry_sdk = { version = "0.23", features = ["rt-tokio"] }
+
+# Utilities
+uuid = { version = "1.9", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+rust_decimal = { version = "1.35", features = ["serde", "db-postgres"] }
+validator = { version = "0.18", features = ["derive"] }
+config = "0.14"
+dotenvy = "0.15"
+
+# Testing
+mockito = "1.4"
+wiremock = "0.6"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+strip = true
+
+[profile.dev]
+opt-level = 0
+
+[profile.test]
+opt-level = 1

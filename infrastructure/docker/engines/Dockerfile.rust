@@ -1,0 +1,13 @@
+FROM rust:1.79-slim-bookworm as builder
+WORKDIR /app
+RUN apt-get update && apt-get install -y pkg-config libssl-dev && rm -rf /var/lib/apt/lists/*
+COPY . .
+ARG ENGINE_NAME
+RUN cargo build --release -p $ENGINE_NAME
+
+FROM debian:bookworm-slim
+WORKDIR /app
+RUN apt-get update && apt-get install -y libssl3 ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG ENGINE_NAME
+COPY --from=builder /app/target/release/$ENGINE_NAME /app/engine
+CMD ["./engine"]
