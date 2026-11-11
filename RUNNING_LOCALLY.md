@@ -8,13 +8,13 @@ I say so instead of guessing.
 
 ## 0. Prerequisites
 
-| Tool | Version | Check |
-| --- | --- | --- |
-| Node.js | 20+ | `node -v` |
-| pnpm | 9.15.0 | `corepack enable pnpm` then `pnpm -v` |
-| Docker + Compose v2 | any recent | `docker compose version` |
-| Rust | 1.79+ | `rustc --version` |
-| make | any | `make -v` |
+| Tool                | Version    | Check                                 |
+| ------------------- | ---------- | ------------------------------------- |
+| Node.js             | 20+        | `node -v`                             |
+| pnpm                | 9.15.0     | `corepack enable pnpm` then `pnpm -v` |
+| Docker + Compose v2 | any recent | `docker compose version`              |
+| Rust                | 1.79+      | `rustc --version`                     |
+| make                | any        | `make -v`                             |
 
 Rust is only needed if you run the engines (`cargo test`, `make fitment-import`).
 The TypeScript stack alone does not need it.
@@ -75,16 +75,16 @@ make dev
 
 `turbo dev --parallel` starts everything that has a `dev` script:
 
-| Package | Port |
-| --- | --- |
-| `@partspeddle/web` (Next.js) | 3000 |
-| `@partspeddle/api-gateway` | 4000 |
-| `@partspeddle/auth-service` | 4001 |
-| `@partspeddle/user-service` | 4002 |
+| Package                        | Port |
+| ------------------------------ | ---- |
+| `@partspeddle/web` (Next.js)   | 3000 |
+| `@partspeddle/api-gateway`     | 4000 |
+| `@partspeddle/auth-service`    | 4001 |
+| `@partspeddle/user-service`    | 4002 |
 | `@partspeddle/listing-service` | 4003 |
-| `@partspeddle/order-service` | 4004 |
+| `@partspeddle/order-service`   | 4004 |
 | `@partspeddle/payment-service` | 4005 |
-| `@partspeddle/chat-service` | 4006 |
+| `@partspeddle/chat-service`    | 4006 |
 | `@partspeddle/dispute-service` | 4007 |
 
 Then open **http://localhost:3000** — you should land on `/en`, and a browser
