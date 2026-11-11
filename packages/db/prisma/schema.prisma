@@ -1,15 +1,33 @@
-// ... (Keep existing datasource/generator blocks)
-
-// --- SPRINT 1 TABLES (RETAINED) ---
-model User {
-  id             String    @id @default(uuid())
-  email          String    @unique
-  passwordHash   String
-  // ... (rest of user fields)
-  listings       Listing[]
+generator client {
+  provider = "prisma-client-js"
 }
 
-// --- SPRINT 2 TABLES ---
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// --- ENUMS ---
+enum UserRole {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum DocumentType {
+  BUSINESS_LICENSE
+  TAX_ID_PROOF
+  ADDRESS_PROOF
+  OWNER_ID
+  YARD_PHOTOS
+}
 
 enum ListingStatus {
   DRAFT
@@ -22,138 +40,21 @@ enum ListingStatus {
 
 enum PartCondition {
   NEW_OEM
-  USED_OEM_A       // Grade A: Minor wear, no damage
-  USED_OEM_B       // Grade B: Some scratches, fully functional
-  USED_OEM_C       // Grade C: Visible damage, functional
-  FOR_PARTS_ONLY   // Not functional
-}
-
-model Listing {
-  id               String        @id @default(uuid())
-  sellerId         String
-  seller           User          @relation(fields: [sellerId], references: [id])
-  
-  // Fitment Linkage
-  vehicleId        String
-  partCategoryId   String
-  oemPartNumber    String?
-  interchangeGroup String?       // Hollander/Internal ID
-  
-  // Details
-  title            String
-  description      String        @db.Text
-  price            Decimal       @db.Decimal(12, 2)
-  currency         String        @default("USD")
-  condition        PartCondition @default(USED_OEM_A)
-  status           ListingStatus @default(DRAFT)
-  
-  // Physical properties (for Shipping)
-  weightKg         Float?
-  lengthCm         Int?
-  widthCm          Int?
-  heightCm         Int?
-  htsCode          String?       // Harmonized Tariff Schedule
-  
-  // Metadata
-  views            Int           @default(0)
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  images           ListingImage[]
-  
-  @@index([sellerId])
-  @@index([vehicleId])
-  @@index([status])
-}
-
-model ListingImage {
-  id         String   @id @default(uuid())
-  listingId  String
-  listing    Listing  @relation(fields: [listingId], references: [id])
-  url        String   // Original/Large
-  thumbnail  String?  // Small/Medium
-  blurHash   String?  // For progressive loading
-  order      Int      @default(0)
-  createdAt  DateTime @default(now())
-}
-
-model HtsReference {
-  code        String  @id // e.g., "8708.99.81"
-  description String
-  dutyRate    Decimal @db.Decimal(5, 4) // e.g., 0.0250 for 2.5%
-  isProhibited Boolean @default(false)
+  USED_OEM_A
+  USED_OEM_B
+  USED_OEM_C
+  FOR_PARTS_ONLY
 }
 
 enum OrderStatus {
   PENDING_PAYMENT
   PAID_ESCROW
-  AT_BORDER      // Scanned by your parcel company
+  AT_BORDER
   IN_TRANSIT
   DELIVERED
   COMPLETED
   CANCELLED
   REFUNDED
-}
-
-model Order {
-  id              String      @id @default(uuid())
-  buyerId         String
-  sellerId        String
-  listingId       String
-  status          OrderStatus @default(PENDING_PAYMENT)
-  
-  // Financials
-  amountTotal     Decimal     @db.Decimal(12, 2)
-  amountTax       Decimal     @db.Decimal(12, 2)
-  amountShipping  Decimal     @db.Decimal(12, 2)
-  amountDuty      Decimal     @db.Decimal(12, 2) // Customs
-  platformFee     Decimal     @db.Decimal(12, 2) // Your cut
-  
-  // Stripe Metadata
-  stripePaymentIntentId String? @unique
-  transferGroupId       String? @unique // Links charge to future payout
-  
-  // Shipping details
-  trackingNumber  String?
-  htsCode         String?
-  
-  createdAt       DateTime    @default(now())
-  updatedAt       DateTime    @updatedAt
-  
-  transactions    Transaction[]
-}
-
-model Transaction {
-  id                String   @id @default(uuid())
-  orderId           String
-  order             Order    @relation(fields: [orderId], references: [id])
-  type              String   // CHARGE, TRANSFER, REFUND
-  amount            Decimal  @db.Decimal(12, 2)
-  stripeReferenceId String
-  status            String   // succeeded, pending, failed
-  createdAt         DateTime @default(now())
-}
-
-model Conversation {
-  id          String    @id @default(uuid())
-  listingId   String
-  buyerId     String
-  sellerId    String
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  messages    Message[]
-
-  @@unique([listingId, buyerId, sellerId])
-}
-
-model Message {
-  id              String   @id @default(uuid())
-  conversationId  String
-  conversation    Conversation @relation(fields: [conversationId], references: [id])
-  senderId        String
-  text            String   @db.Text
-  sanitizedText   String   @db.Text
-  isCensored      Boolean  @default(false)
-  createdAt       DateTime @default(now())
 }
 
 enum DisputeStatus {
@@ -164,33 +65,304 @@ enum DisputeStatus {
   CANCELLED
 }
 
+// --- USER & AUTH MODELS ---
+model User {
+  id                  String          @id @default(uuid())
+  email               String          @unique
+  passwordHash        String
+  firstName           String
+  lastName            String
+  role                UserRole        @default(BUYER)
+  emailVerified       Boolean         @default(false)
+  country             String          @default("US")
+  city                String?
+  dataTrainingOptIn   Boolean         @default(true)
+  failedLoginAttempts Int             @default(0)
+  lockedUntil         DateTime?
+  twoFactorEnabled    Boolean         @default(false)
+  twoFactorSecret     String?
+  deletedAt           DateTime?
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+
+  buyerProfile        BuyerProfile?
+  sellerProfile       SellerProfile?
+  sessions            Session[]
+  listings            Listing[]
+  buyerOrders         Order[]         @relation("BuyerOrders")
+  sellerOrders        Order[]         @relation("SellerOrders")
+  sentMessages        Message[]       @relation("SentMessages")
+  buyerReviews        Review[]        @relation("BuyerReviews")
+  sellerReviews       Review[]        @relation("SellerReviews")
+  auditLogs           AuditLog[]
+
+  @@index([email])
+}
+
+model Session {
+  id               String   @id @default(uuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokenHash String   @unique
+  ipAddress        String?
+  userAgent        String?
+  expiresAt        DateTime
+  createdAt        DateTime @default(now())
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  id        String   @id @default(uuid())
+  email     String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  email     String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([email])
+}
+
+model BuyerProfile {
+  id            String         @id @default(uuid())
+  userId        String         @unique
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  phone         String?
+  savedVehicles SavedVehicle[]
+  addresses     Address[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model SellerProfile {
+  id                 String                 @id @default(uuid())
+  userId             String                 @unique
+  user               User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyName        String
+  rfc                String?
+  stripeAccountId    String?                @unique
+  verificationStatus VerificationStatus     @default(UNVERIFIED)
+  platformFeePercent Decimal                @default(12.00) @db.Decimal(5, 2)
+  ratingAvg          Decimal                @default(0.00) @db.Decimal(3, 2)
+  totalSales         Int                    @default(0)
+  documents          VerificationDocument[]
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+}
+
+model VerificationDocument {
+  id              String             @id @default(uuid())
+  sellerProfileId String
+  sellerProfile   SellerProfile      @relation(fields: [sellerProfileId], references: [id], onDelete: Cascade)
+  type            DocumentType
+  fileUrl         String
+  status          VerificationStatus @default(PENDING)
+  createdAt       DateTime           @default(now())
+}
+
+model Address {
+  id             String       @id @default(uuid())
+  buyerProfileId String
+  buyerProfile   BuyerProfile @relation(fields: [buyerProfileId], references: [id], onDelete: Cascade)
+  street         String
+  city           String
+  state          String
+  postalCode     String
+  country        String       @default("US")
+  isDefault      Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
+
+model SavedVehicle {
+  id             String       @id @default(uuid())
+  buyerProfileId String
+  buyerProfile   BuyerProfile @relation(fields: [buyerProfileId], references: [id], onDelete: Cascade)
+  make           String
+  model          String
+  year           Int
+  trim           String?
+  vin            String?
+  nickname       String?
+  createdAt      DateTime     @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  ipAddress String?
+  metadata  Json?
+  createdAt DateTime @default(now())
+}
+
+// --- LISTINGS & CATALOG ---
+model Listing {
+  id               String         @id @default(uuid())
+  sellerId         String
+  seller           User           @relation(fields: [sellerId], references: [id])
+  vehicleId        String
+  partCategoryId   String
+  oemPartNumber    String?
+  interchangeGroup String?
+  title            String
+  description      String         @db.Text
+  price            Decimal        @db.Decimal(12, 2)
+  currency         String         @default("USD")
+  condition        PartCondition  @default(USED_OEM_A)
+  status           ListingStatus  @default(DRAFT)
+  weightKg         Float?
+  lengthCm         Int?
+  widthCm          Int?
+  heightCm         Int?
+  htsCode          String?
+  views            Int            @default(0)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+  images           ListingImage[]
+  orders           Order[]
+
+  @@index([sellerId])
+  @@index([vehicleId])
+  @@index([status])
+}
+
+model ListingImage {
+  id        String   @id @default(uuid())
+  listingId String
+  listing   Listing  @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  url       String
+  thumbnail String?
+  blurHash  String?
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+}
+
+model HtsReference {
+  code         String  @id
+  description  String
+  dutyRate     Decimal @db.Decimal(5, 4)
+  isProhibited Boolean @default(false)
+}
+
+// --- ORDERS & PAYMENTS ---
+model Order {
+  id                    String        @id @default(uuid())
+  buyerId               String
+  buyer                 User          @relation("BuyerOrders", fields: [buyerId], references: [id])
+  sellerId              String
+  seller                User          @relation("SellerOrders", fields: [sellerId], references: [id])
+  listingId             String
+  listing               Listing       @relation(fields: [listingId], references: [id])
+  status                OrderStatus   @default(PENDING_PAYMENT)
+  amountTotal           Decimal       @db.Decimal(12, 2)
+  amountTax             Decimal       @db.Decimal(12, 2)
+  amountShipping        Decimal       @db.Decimal(12, 2)
+  amountDuty            Decimal       @db.Decimal(12, 2)
+  platformFee           Decimal       @db.Decimal(12, 2)
+  stripePaymentIntentId String?       @unique
+  transferGroupId       String?       @unique
+  trackingNumber        String?
+  htsCode               String?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  transactions          Transaction[]
+  dispute               Dispute?
+
+  @@index([buyerId])
+  @@index([sellerId])
+}
+
+model Transaction {
+  id                String   @id @default(uuid())
+  orderId           String
+  order             Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  type              String
+  amount            Decimal  @db.Decimal(12, 2)
+  stripeReferenceId String
+  status            String
+  createdAt         DateTime @default(now())
+}
+
+// --- MESSAGING & CHAT ---
+model Conversation {
+  id        String    @id @default(uuid())
+  listingId String
+  buyerId   String
+  sellerId  String
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@unique([listingId, buyerId, sellerId])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation("SentMessages", fields: [senderId], references: [id])
+  text           String       @db.Text
+  sanitizedText  String       @db.Text
+  isCensored     Boolean      @default(false)
+  createdAt      DateTime     @default(now())
+}
+
+// --- REVIEWS & DISPUTES ---
 model Review {
   id              String   @id @default(uuid())
   orderId         String   @unique
   buyerId         String
+  buyer           User     @relation("BuyerReviews", fields: [buyerId], references: [id])
   sellerId        String
-  rating          Int      // 1-5
+  seller          User     @relation("SellerReviews", fields: [sellerId], references: [id])
+  rating          Int
   comment         String?  @db.Text
-  fitmentAccuracy Int      // 1-5 (Did the part actually fit?)
+  fitmentAccuracy Int
   createdAt       DateTime @default(now())
 }
 
 model Dispute {
-  id              String        @id @default(uuid())
-  orderId         String        @unique
-  order           Order         @relation(fields: [orderId], references: [id])
-  reason          String
-  evidencePhotos  String[]      // URLs to R2
-  status          DisputeStatus @default(OPEN)
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id             String        @id @default(uuid())
+  orderId        String        @unique
+  order          Order         @relation(fields: [orderId], references: [id])
+  reason         String
+  evidencePhotos String[]
+  status         DisputeStatus @default(OPEN)
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
 }
 
-// Logic to track yard reliability
 model SellerLogisticsMetric {
-  sellerId        String   @id
-  totalBorderScans Int     @default(0)
-  avgDaysToBorder  Float   @default(0)
-  disputeRate      Float   @default(0)
-  trustScore       Int     @default(0) // 0-1000
+  sellerId         String @id
+  totalBorderScans Int    @default(0)
+  avgDaysToBorder  Float  @default(0)
+  disputeRate      Float  @default(0)
+  trustScore       Int    @default(0)
+}
+
+model SearchEvent {
+  id           String   @id @default(uuid())
+  query        String
+  filters      Json?    @default("{}")
+  resultsCount Int      @default(0)
+  variant      String   @default("A")
+  locale       String   @default("en")
+  userId       String?
+  sessionId    String?
+  zeroResults  Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([createdAt(sort: Desc)])
+  @@index([zeroResults, createdAt(sort: Desc)])
 }
