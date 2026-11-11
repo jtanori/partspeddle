@@ -6,6 +6,7 @@ import {
   calculateSplit,
   planBorderPayout,
   platformFeeFor,
+  disputeBlocksPayout,
   type PayoutOrder,
 } from '../src/lib/escrow';
 
@@ -135,5 +136,60 @@ describe('border-scan payout planning', () => {
     expect(borderScanIdempotencyKey('order-1')).toBe('border-scan:order-1');
     expect(borderScanIdempotencyKey('order-1')).toBe(borderScanIdempotencyKey('order-1'));
     expect(borderScanIdempotencyKey('order-1')).not.toBe(borderScanIdempotencyKey('order-2'));
+  });
+});
+
+/**
+ * Issue #11: an open dispute must freeze escrow and block the border payout.
+ */
+describe('dispute freeze blocks payout', () => {
+  const frozenOrder = (over = {}) => ({
+    id: 'order-9',
+    status: 'PAID_ESCROW' as const,
+    amountTotal: '250.00',
+    platformFee: '30.00',
+    transferGroupId: 'group_x',
+    sellerStripeAccountId: 'acct_yard',
+    disputeStatuses: [] as string[],
+    ...over,
+  });
+
+  it('refuses payout while a dispute is OPEN', () => {
+    expect(() => planBorderPayout(frozenOrder({ disputeStatuses: ['OPEN'] }))).toThrow(
+      expect.objectContaining({ code: 'ESCROW_FROZEN', status: 409 }) as never,
+    );
+  });
+
+  it('refuses payout while a dispute is UNDER_REVIEW', () => {
+    expect(() => planBorderPayout(frozenOrder({ disputeStatuses: ['UNDER_REVIEW'] }))).toThrow(
+      expect.objectContaining({ code: 'ESCROW_FROZEN' }) as never,
+    );
+  });
+
+  it('refuses payout after a refund was granted', () => {
+    expect(() => planBorderPayout(frozenOrder({ disputeStatuses: ['RESOLVED_REFUND'] }))).toThrow(
+      expect.objectContaining({ code: 'ESCROW_FROZEN' }) as never,
+    );
+  });
+
+  it('refuses payout when the order status is DISPUTED', () => {
+    expect(() => planBorderPayout(frozenOrder({ status: 'DISPUTED' as never }))).toThrow(
+      expect.objectContaining({ code: 'ESCROW_FROZEN' }) as never,
+    );
+  });
+
+  it('allows payout once the dispute resolves in the seller favour', () => {
+    const plan = planBorderPayout(frozenOrder({ disputeStatuses: ['RESOLVED_PAYOUT'] }));
+    expect(plan.amountCents).toBe(22_000);
+  });
+
+  it('allows payout when there is no dispute at all', () => {
+    expect(() => planBorderPayout(frozenOrder())).not.toThrow();
+  });
+
+  it('exposes the blocking status list', () => {
+    expect(disputeBlocksPayout(['OPEN'])).toBe(true);
+    expect(disputeBlocksPayout(['RESOLVED_PAYOUT'])).toBe(false);
+    expect(disputeBlocksPayout([])).toBe(false);
   });
 });

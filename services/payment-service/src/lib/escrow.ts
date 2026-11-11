@@ -27,8 +27,19 @@ export type OrderStatus =
   | 'IN_TRANSIT'
   | 'DELIVERED'
   | 'COMPLETED'
+  | 'DISPUTED'
   | 'CANCELLED'
   | 'REFUNDED';
+
+/** Dispute states that must block an escrow release. */
+export const BLOCKING_DISPUTE_STATUSES = ['OPEN', 'UNDER_REVIEW', 'RESOLVED_REFUND'] as const;
+
+/** True when any dispute on the order still blocks payout. */
+export function disputeBlocksPayout(disputeStatuses: readonly string[]): boolean {
+  return disputeStatuses.some((status) =>
+    (BLOCKING_DISPUTE_STATUSES as readonly string[]).includes(status),
+  );
+}
 
 export class EscrowError extends Error {
   constructor(
@@ -76,6 +87,8 @@ export interface PayoutOrder {
   borderScannedAt?: Date | null;
   sellerStripeAccountId?: string | null;
   sellerClabe?: string | null;
+  /** Dispute statuses on this order, e.g. ['OPEN']. */
+  disputeStatuses?: readonly string[];
 }
 
 export interface PayoutPlan {
@@ -97,6 +110,24 @@ export interface PayoutPlan {
  * returns `alreadyReleased: true` instead of paying the yard twice.
  */
 export function planBorderPayout(order: PayoutOrder): PayoutPlan {
+  // Second line of defence (Issue #11): an active dispute freezes escrow even
+  // if the order status says otherwise.
+  if (disputeBlocksPayout(order.disputeStatuses ?? [])) {
+    throw new EscrowError(
+      'ESCROW_FROZEN',
+      `Order ${order.id} has an active dispute; escrow is frozen`,
+      409,
+    );
+  }
+
+  if (order.status === 'DISPUTED') {
+    throw new EscrowError(
+      'ESCROW_FROZEN',
+      `Order ${order.id} is under dispute; escrow is frozen`,
+      409,
+    );
+  }
+
   if ((PAYOUT_TERMINAL_STATUSES as readonly string[]).includes(order.status)) {
     throw new EscrowError(
       'ORDER_NOT_PAYABLE',

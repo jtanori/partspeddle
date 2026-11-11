@@ -377,6 +377,8 @@ enum OrderStatus {
   IN_TRANSIT
   DELIVERED
   COMPLETED
+  /** Buyer opened a dispute; escrow is frozen and payout blocked. */
+  DISPUTED
   CANCELLED
   REFUNDED
 }

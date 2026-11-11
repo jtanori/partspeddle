@@ -34,7 +34,11 @@ export async function payoutRoutes(fastify: FastifyInstance) {
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { seller: { include: { sellerProfile: true } } },
+      include: {
+        seller: { include: { sellerProfile: true } },
+        // Issue #11: an active dispute freezes escrow independently of status.
+        dispute: true,
+      },
     });
 
     if (!order) {
@@ -53,6 +57,7 @@ export async function payoutRoutes(fastify: FastifyInstance) {
         borderScannedAt: order.borderScannedAt,
         sellerStripeAccountId: order.seller.sellerProfile?.stripeAccountId,
         sellerClabe: order.seller.sellerProfile?.clabe,
+        disputeStatuses: order.dispute ? [order.dispute.status] : [],
       });
     } catch (error) {
       if (error instanceof EscrowError) {

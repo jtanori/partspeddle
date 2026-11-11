@@ -3,6 +3,10 @@ name = "trust-engine"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+name = "trust_engine"
+path = "src/lib.rs"
+
 [[bin]]
 name = "trust-engine"
 path = "src/main.rs"
