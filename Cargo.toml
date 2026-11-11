@@ -8,6 +8,7 @@ members = [
     "engines/pricing-engine",
     "engines/image-pipeline",
     "engines/search-indexer",
+    "engines/trust-engine",
     "engines/shared/pp-telemetry",
     "engines/shared/pp-errors",
     "engines/shared/pp-db",

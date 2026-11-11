@@ -1,4 +1,15 @@
+# PartsPeddle local development stack.
+#
+# `make setup` brings up the *dependencies* only (see `make deps-up`), while
+# `make dev` runs the Node services and Rust engines natively via turbo/cargo.
+# The service/engine containers below are opt-in (`--profile services`) for
+# anyone who prefers an all-container workflow.
+name: partspeddle
+
 services:
+  # ─────────────────────────────────────────────
+  # Dependencies
+  # ─────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
     container_name: pp-postgres
@@ -8,53 +19,53 @@ services:
       POSTGRES_DB: partspeddle
       POSTGRES_MULTIPLE_DATABASES: partspeddle,partspeddle_test
     ports:
-      - "5432:5432"
+      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pp_user -d partspeddle"]
+      test: ['CMD-SHELL', 'pg_isready -U pp_user -d partspeddle']
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
     container_name: pp-redis
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - redis_data:/data
     command: redis-server --appendonly yes
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
-      retries: 5
+      retries: 10
 
   typesense:
     image: typesense/typesense:26.0
     container_name: pp-typesense
     ports:
-      - "8108:8108"
+      - '8108:8108'
     volumes:
       - typesense_data:/data
     environment:
       TYPESENSE_DATA_DIR: /data
       TYPESENSE_API_KEY: xyz-change-me
-      TYPESENSE_ENABLE_CORS: "true"
+      TYPESENSE_ENABLE_CORS: 'true'
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8108/health"]
+      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:8108/health']
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   minio:
     image: minio/minio:latest
     container_name: pp-minio
     ports:
-      - "9000:9000"
-      - "9001:9001"
+      - '9000:9000' # S3 API
+      - '9001:9001' # Console
     environment:
       MINIO_ROOT_USER: minioadmin
       MINIO_ROOT_PASSWORD: minioadmin
@@ -62,43 +73,152 @@ services:
       - minio_data:/data
     command: server /data --console-address ":9001"
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      test: ['CMD', 'mc', 'ready', 'local']
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   mailhog:
     image: mailhog/mailhog:latest
     container_name: pp-mailhog
     ports:
-      - "1025:1025"  # SMTP
-      - "8025:8025"  # Web UI
+      - '1025:1025' # SMTP
+      - '8025:8025' # Web UI
 
   jaeger:
     image: jaegertracing/all-in-one:latest
     container_name: pp-jaeger
     ports:
-      - "16686:16686"  # Web UI
-      - "4317:4317"    # OTLP gRPC
-      - "4318:4318"    # OTLP HTTP
+      - '16686:16686' # Web UI
+      - '4317:4317' # OTLP gRPC
+      - '4318:4318' # OTLP HTTP
     environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+      COLLECTOR_OTLP_ENABLED: 'true'
 
-volumes:
-  postgres_data:
-  redis_data:
-  typesense_data:
-  minio_data:
+  # ─────────────────────────────────────────────
+  # Application services (all-container workflow)
+  #   docker compose --profile services up
+  # ─────────────────────────────────────────────
+  auth-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: auth-service
+    ports:
+      - '4001:4001'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - JWT_SECRET=${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  user-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: user-service
+    ports:
+      - '4002:4002'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  listing-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: listing-service
+    ports:
+      - '4003:4003'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - TYPESENSE_HOST=typesense
+    depends_on:
+      postgres:
+        condition: service_healthy
+      typesense:
+        condition: service_healthy
+
+  order-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: order-service
+    ports:
+      - '4004:4004'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   payment-service:
+    profiles: ['services']
     build:
       context: .
       dockerfile: infrastructure/docker/services/Dockerfile
       args:
         SERVICE_NAME: payment-service
     ports:
-      - "4005:4005"
+      - '4005:4005'
     environment:
-      - DATABASE_URL=${DATABASE_URL}
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
       - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
     depends_on:
-      - postgres
+      postgres:
+        condition: service_healthy
+
+  chat-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: chat-service
+    ports:
+      - '4006:4006'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - CENSOR_ENGINE_URL=http://censor-engine:5003
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dispute-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: dispute-service
+    ports:
+      - '4007:4007'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
+  typesense_data:
+  minio_data:

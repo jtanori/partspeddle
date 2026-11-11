@@ -1,15 +1,44 @@
 # --- PartsPeddle Master Control ---
-include .env
+#
+# `-include` (not `include`): a fresh checkout has no .env yet, and a hard
+# include makes make abort with "No such file or directory" before `setup`
+# ever runs. Setup generates .env from .env.example on first use.
+-include .env
 export
 
-.PHONY: setup dev test build-prod deploy-tijuana
+# Local backing services `make setup` boots (matches docker-compose.yml).
+DEPENDENCY_SERVICES := postgres redis typesense minio
 
-setup:
+.PHONY: help setup env deps-up deps-down deps-wait dev test build-prod deploy-tijuana \
+        search-schema search-reindex fitment-seed release-escrow prune-logs clean
+
+help:
+	@echo "PartsPeddle — common targets"
+	@echo "  make setup     install JS deps, generate Prisma client, boot docker deps"
+	@echo "  make dev       run every app/service/engine with turbo"
+	@echo "  make test      run turbo tests + cargo tests"
+	@echo "  make deps-up   boot postgres/redis/typesense/minio and wait for health"
+	@echo "  make deps-down stop the docker dependency stack"
+
+# ─── Bootstrap ────────────────────────────────────────
+env:
+	@test -f .env || (cp .env.example .env && echo "✨ Created .env from .env.example")
+
+deps-up: env
+	docker compose up -d --wait $(DEPENDENCY_SERVICES)
+
+deps-down:
+	docker compose down
+
+setup: env deps-up
+	corepack enable
 	pnpm install
 	cd packages/db && pnpm prisma generate && pnpm prisma migrate dev
-	make search-schema
-	make fitment-seed
+	$(MAKE) search-schema
+	$(MAKE) fitment-seed
+	@echo "✅ Setup complete — run 'make dev' to start the stack"
 
+# ─── Development ──────────────────────────────────────
 dev:
 	npx turbo dev --parallel
 
@@ -17,7 +46,7 @@ test:
 	npx turbo test
 	cargo test
 
-# --- Production Build & Deploy ---
+# ─── Production Build & Deploy ────────────────────────
 build-prod:
 	docker compose -f docker-compose.yml -f docker-compose.prod.yml build
 
@@ -26,21 +55,25 @@ deploy-tijuana:
 	# This would trigger your Terraform / CapRover / K8s deploy
 	npx turbo build
 
-# --- Search & Fitment Ops ---
+# ─── Search & Fitment Ops ─────────────────────────────
 search-schema:
-	curl -X POST http://localhost:5007/admin/schema
+	curl -fsS -X POST http://localhost:5007/admin/schema
+
 search-reindex:
-	curl -X POST http://localhost:5007/admin/reindex
+	curl -fsS -X POST http://localhost:5007/admin/reindex
 
 fitment-seed:
 	cd engines/fitment-engine && cargo run --bin seed-taxonomy
 
-# --- Logistics & Escrow Ops ---
+# ─── Logistics & Escrow Ops ───────────────────────────
 # Manual override to release escrow for an order (Admin use only)
 release-escrow:
 	curl -X POST http://localhost:4005/api/v1/payments/border-scan/$(ORDER_ID)
 
-# --- Security & Maintenance ---
+# ─── Security & Maintenance ───────────────────────────
 prune-logs:
 	rm -rf logs/*.log
 	docker system prune -f
+
+clean:
+	rm -rf node_modules .turbo **/dist **/.next
