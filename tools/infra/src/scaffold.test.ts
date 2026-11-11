@@ -41,6 +41,7 @@ describe('pnpm workspace', () => {
       'packages/logger',
       'packages/catalog',
       'packages/chat',
+      'packages/search',
       'services/listing-service',
       'services/order-service',
       'services/payment-service',
