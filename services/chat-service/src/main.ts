@@ -6,7 +6,7 @@ import axios from 'axios';
 
 const app = express();
 const httpServer = createServer(app);
-const io = new Server(httpServer, { cors: { origin: "*" } });
+const io = new Server(httpServer, { cors: { origin: '*' } });
 
 const CENSOR_ENGINE_URL = process.env.CENSOR_ENGINE_URL || 'http://localhost:5003';
 
@@ -31,14 +31,14 @@ io.on('connection', (socket) => {
         senderId,
         text, // Original for admin review
         sanitizedText: sanitized_text,
-        isCensored: is_censored
-      }
+        isCensored: is_censored,
+      },
     });
 
     // 3. Emit Sanitized message to the room
     io.to(conversationId).emit('new_message', {
-        ...message,
-        text: sanitized_text // Buyers/Sellers ONLY see sanitized version
+      ...message,
+      text: sanitized_text, // Buyers/Sellers ONLY see sanitized version
     });
   });
 });

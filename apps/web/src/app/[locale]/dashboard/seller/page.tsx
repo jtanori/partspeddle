@@ -6,15 +6,19 @@ export default function SellerDashboard() {
   const [inventory, setInventory] = useState([]);
 
   useEffect(() => {
-    fetch('/api/v1/listings/seller/stats').then(res => res.json()).then(setStats);
-    fetch('/api/v1/listings/seller/inventory').then(res => res.json()).then(setInventory);
+    fetch('/api/v1/listings/seller/stats')
+      .then((res) => res.json())
+      .then(setStats);
+    fetch('/api/v1/listings/seller/inventory')
+      .then((res) => res.json())
+      .then(setInventory);
   }, []);
 
   return (
     <div className="p-6 bg-gray-50 min-h-screen">
       <div className="max-w-6xl mx-auto">
         <h1 className="text-2xl font-bold mb-6 text-gray-800">Yard Management</h1>
-        
+
         {/* Stats Cards */}
         <div className="grid grid-cols-3 gap-6 mb-8">
           <div className="bg-white p-6 rounded-xl shadow-sm border-b-4 border-green-500">

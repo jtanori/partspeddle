@@ -6,7 +6,7 @@ import { hash, verify, Algorithm } from '@node-rs/argon2';
  */
 const ARGON2_OPTIONS = {
   algorithm: Algorithm.Argon2id,
-  memoryCost: 19456,     // 19 MiB
+  memoryCost: 19456, // 19 MiB
   timeCost: 2,
   outputLen: 32,
   parallelism: 1,
@@ -16,10 +16,7 @@ export async function hashPassword(password: string): Promise<string> {
   return hash(password, ARGON2_OPTIONS);
 }
 
-export async function verifyPassword(
-  hashedPassword: string,
-  password: string,
-): Promise<boolean> {
+export async function verifyPassword(hashedPassword: string, password: string): Promise<boolean> {
   try {
     return await verify(hashedPassword, password);
   } catch {

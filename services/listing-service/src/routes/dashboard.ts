@@ -2,7 +2,6 @@ import { FastifyInstance } from 'fastify';
 import { prisma } from '@partspeddle/db';
 
 export async function dashboardRoutes(fastify: FastifyInstance) {
-  
   // Get Seller Inventory Stats
   fastify.get('/seller/stats', async (request, reply) => {
     const sellerId = (request as any).user.id;
@@ -19,7 +18,7 @@ export async function dashboardRoutes(fastify: FastifyInstance) {
     const sellerId = (request as any).user.id;
     const inventory = await prisma.listing.findMany({
       where: { sellerId },
-      orderBy: { createdAt: 'desc' }
+      orderBy: { createdAt: 'desc' },
     });
     return inventory;
   });

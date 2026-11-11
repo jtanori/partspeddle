@@ -3,11 +3,7 @@ import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import { PrismaClient } from '@prisma/client';
 import { createLogger } from '@partspeddle/logger';
-import {
-  serializerCompiler,
-  validatorCompiler,
-  ZodTypeProvider,
-} from 'fastify-type-provider-zod';
+import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { addressRoutes } from './routes/addresses';
 import { savedVehicleRoutes } from './routes/saved-vehicles';
 import { sellerRoutes } from './routes/sellers';

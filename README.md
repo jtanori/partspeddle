@@ -16,14 +16,17 @@ Peer-to-peer marketplace for used OEM auto parts, connecting Mexican junkyards w
 ## Quick Start
 
 # --- block 2 ---
+
 # Install prerequisites
+
 # - Node.js 20+, pnpm, Rust 1.79+, Docker
 
 # Clone and bootstrap
+
 git clone <repo>
 cd partspeddle
 make setup
 
 # Start all services
-make dev
 
+make dev

@@ -4,12 +4,9 @@ import { z } from 'zod';
 
 export const UuidSchema = z.string().uuid();
 
-export const EmailSchema = z
-  .string()
-  .email('Invalid email address')
-  .toLowerCase()
-  .trim()
-  .max(255);
+// Normalise BEFORE validating: Zod applies checks in declaration order, so
+// `.email()` first would reject "  Juan@Example.COM " because of the spaces.
+export const EmailSchema = z.string().trim().toLowerCase().max(255).email('Invalid email address');
 
 export const PasswordSchema = z
   .string()
@@ -115,7 +112,11 @@ export const SavedVehicleSchema = z.object({
   label: z.string().min(1).max(100),
   make: z.string().min(1).max(50),
   model: z.string().min(1).max(100),
-  year: z.number().int().min(1900).max(new Date().getFullYear() + 2),
+  year: z
+    .number()
+    .int()
+    .min(1900)
+    .max(new Date().getFullYear() + 2),
   trim: z.string().max(100).optional(),
   vin: VinSchema.optional(),
   mileageKm: z.number().int().nonnegative().optional(),

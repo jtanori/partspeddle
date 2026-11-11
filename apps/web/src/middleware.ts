@@ -3,25 +3,46 @@ import type { NextRequest } from 'next/server';
 import { match } from '@formatjs/intl-localematcher';
 import Negotiator from 'negotiator';
 
-let locales = ['en', 'es'];
-let defaultLocale = 'en';
+export const locales = ['en', 'es'] as const;
+export type Locale = (typeof locales)[number];
+export const defaultLocale: Locale = 'en';
 
-function getLocale(request: NextRequest) {
-  const headers = { 'accept-language': request.headers.get('accept-language') || 'en-US,en;q=0.5' };
-  let languages = new Negotiator({ headers }).languages();
-  return match(languages, locales, defaultLocale);
+/** Public paths that must never be locale-prefixed. */
+const PUBLIC_FILE = /\.(?:ico|png|jpg|jpeg|gif|svg|webp|css|js|json|txt|xml|woff2?)$/i;
+
+function getLocale(request: NextRequest): Locale {
+  const negotiator = new Negotiator({
+    headers: {
+      'accept-language':
+        request.headers.get('accept-language') ?? `${defaultLocale}-US,${defaultLocale};q=0.5`,
+    },
+  });
+
+  try {
+    return match(negotiator.languages(), [...locales], defaultLocale) as Locale;
+  } catch {
+    // Malformed Accept-Language header — fall back rather than 500.
+    return defaultLocale;
+  }
 }
 
-pub function middleware(request: NextRequest) {
+export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  // Skip API routes, static assets and files with extensions.
+  if (pathname.startsWith('/api') || pathname.startsWith('/_next') || PUBLIC_FILE.test(pathname)) {
+    return NextResponse.next();
+  }
+
   const pathnameHasLocale = locales.some(
-    (locale) => pathname.startsWith(`/${locale}/`) || pathname === `/${locale}`
+    (locale) => pathname === `/${locale}` || pathname.startsWith(`/${locale}/`),
   );
 
-  if (pathnameHasLocale) return;
+  if (pathnameHasLocale) return NextResponse.next();
 
   const locale = getLocale(request);
-  request.nextUrl.pathname = `/${locale}${pathname}`;
+  request.nextUrl.pathname = `/${locale}${pathname === '/' ? '' : pathname}`;
+
   return NextResponse.redirect(request.nextUrl);
 }
 

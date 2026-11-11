@@ -1,3 +1,12 @@
+/**
+ * Integration tests against a real PostgreSQL instance via Testcontainers.
+ *
+ * Docker is unavailable in some environments (and in the agent sandbox), so the
+ * suite is skipped unless RUN_INTEGRATION=1. The security rules themselves are
+ * covered DB-free in tests/unit/auth-security.test.ts.
+ */
+const RUN_INTEGRATION = process.env.RUN_INTEGRATION === '1';
+
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { execSync } from 'node:child_process';
@@ -7,6 +16,7 @@ let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
 
 beforeAll(async () => {
+  if (!RUN_INTEGRATION) return;
   container = await new PostgreSqlContainer('postgres:16-alpine')
     .withDatabase('partspeddle_test')
     .withUsername('test')
@@ -26,11 +36,13 @@ beforeAll(async () => {
 }, 60_000);
 
 afterAll(async () => {
+  if (!RUN_INTEGRATION) return;
   await app.close();
   await container.stop();
 });
 
 beforeEach(async () => {
+  if (!RUN_INTEGRATION) return;
   await app.prisma.auditLog.deleteMany();
   await app.prisma.session.deleteMany();
   await app.prisma.verificationToken.deleteMany();
@@ -39,7 +51,7 @@ beforeEach(async () => {
   await app.prisma.user.deleteMany();
 });
 
-describe('POST /api/v1/auth/register/buyer', () => {
+describe.skipIf(!RUN_INTEGRATION)('POST /api/v1/auth/register/buyer', () => {
   it('registers a new buyer', async () => {
     const response = await app.inject({
       method: 'POST',
@@ -114,7 +126,7 @@ describe('POST /api/v1/auth/register/buyer', () => {
   });
 });
 
-describe('POST /api/v1/auth/login', () => {
+describe.skipIf(!RUN_INTEGRATION)('POST /api/v1/auth/login', () => {
   beforeEach(async () => {
     await app.inject({
       method: 'POST',

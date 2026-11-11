@@ -1,19 +1,16 @@
-import Fastify, { FastifyInstance } from 'fastify';
+import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
-import {
-  serializerCompiler,
-  validatorCompiler,
-  ZodTypeProvider,
-} from 'fastify-type-provider-zod';
+import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { PrismaClient } from '@prisma/client';
 import { createLogger } from '@partspeddle/logger';
 import { registerRoutes } from './routes';
 import { errorHandler } from './middleware/error-handler';
+import type { ZodFastifyInstance } from './types';
 
-export async function buildServer(): Promise<FastifyInstance> {
+export async function buildServer(): Promise<ZodFastifyInstance> {
   const logger = createLogger('auth-service');
   const prisma = new PrismaClient();
 
@@ -21,7 +18,7 @@ export async function buildServer(): Promise<FastifyInstance> {
     logger: false,
     trustProxy: true,
     bodyLimit: 1024 * 100, // 100 KB — auth payloads are small
-  }).withTypeProvider<ZodTypeProvider>();
+  }).withTypeProvider<ZodTypeProvider>() as unknown as ZodFastifyInstance;
 
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
@@ -34,9 +31,7 @@ export async function buildServer(): Promise<FastifyInstance> {
   // Plugins
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(cors, {
-    origin: process.env.NODE_ENV === 'production'
-      ? ['https://partspeddle.com']
-      : true,
+    origin: process.env.NODE_ENV === 'production' ? ['https://partspeddle.com'] : true,
     credentials: true,
   });
   await app.register(cookie, {
@@ -62,11 +57,4 @@ export async function buildServer(): Promise<FastifyInstance> {
   });
 
   return app;
-}
-
-declare module 'fastify' {
-  interface FastifyInstance {
-    prisma: PrismaClient;
-    logger: ReturnType<typeof createLogger>;
-  }
 }

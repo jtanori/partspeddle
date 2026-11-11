@@ -11,14 +11,14 @@ export async function listingRoutes(fastify: FastifyInstance) {
       vehicleId: z.string().uuid(),
       partCategoryId: z.string().uuid(),
     });
-    
+
     const data = bodySchema.parse(request.body);
     const listing = await prisma.listing.create({
       data: {
         ...data,
         sellerId: (request as any).user.id,
         status: 'DRAFT',
-      }
+      },
     });
     return listing;
   });

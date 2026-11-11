@@ -3,7 +3,6 @@ import { prisma } from '@partspeddle/db';
 import { stripe } from '../lib/stripe';
 
 export async function payoutRoutes(fastify: FastifyInstance) {
-  
   // This endpoint is called by your internal Parcel Company system
   // when the part is scanned at the border (Tijuana -> San Ysidro)
   fastify.post('/border-scan/:orderId', async (request, reply) => {
@@ -11,7 +10,7 @@ export async function payoutRoutes(fastify: FastifyInstance) {
 
     const order = await prisma.order.findUnique({
       where: { id: orderId },
-      include: { seller: { include: { sellerProfile: true } } }
+      include: { seller: { include: { sellerProfile: true } } },
     });
 
     if (!order || order.status !== 'PAID_ESCROW') {
@@ -19,7 +18,9 @@ export async function payoutRoutes(fastify: FastifyInstance) {
     }
 
     const sellerStripeId = order.seller.sellerProfile?.stripeAccountId;
-    const netPayoutCents = Math.round((Number(order.amountTotal) - Number(order.platformFee)) * 100);
+    const netPayoutCents = Math.round(
+      (Number(order.amountTotal) - Number(order.platformFee)) * 100,
+    );
 
     // 1. Trigger Transfer to Mexican Yard
     await stripe.transfers.create({
@@ -32,7 +33,7 @@ export async function payoutRoutes(fastify: FastifyInstance) {
     // 2. Update Order Status
     await prisma.order.update({
       where: { id: orderId },
-      data: { status: 'AT_BORDER' }
+      data: { status: 'AT_BORDER' },
     });
 
     return { message: 'Payout triggered and escrow released' };

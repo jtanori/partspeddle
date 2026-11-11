@@ -1,4 +1,3 @@
-import { PrismaClient } from '@prisma/client';
 import {
   hashPassword,
   verifyPassword,
@@ -10,115 +9,155 @@ import {
 import type { TokenPair, JwtPayload } from '@partspeddle/auth';
 import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
-import { sendEmail } from '../email/sender';
+import type { AuthRepository, UserRecord } from './repository';
 
-const jwtConfig = {
-  secret: process.env.JWT_SECRET ?? 'dev-secret-change-me-in-prod-at-least-32',
-  accessTokenTtl: process.env.JWT_ACCESS_EXPIRY ?? '15m',
-  refreshTokenTtl: process.env.JWT_REFRESH_EXPIRY ?? '7d',
-  issuer: 'partspeddle',
-};
+export interface AuthContext {
+  ip?: string;
+  userAgent?: string;
+}
 
-const MAX_FAILED_ATTEMPTS = 5;
-const LOCKOUT_MINUTES = 15;
+/** Sends transactional email. Injected so tests can assert on the outbox. */
+export type EmailDispatcher = (email: {
+  to: string;
+  subject: string;
+  body: string;
+}) => Promise<void>;
+
+export const MAX_FAILED_ATTEMPTS = 5;
+export const LOCKOUT_MINUTES = 15;
+
+const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/** Dummy Argon2id hash used to keep unknown-email logins constant-time. */
+const DUMMY_HASH =
+  '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHR2YWx1ZQ$3g2n1lmN0VQ0v0i8dQe8fQ1o5nQ8mQx8dQe8fQ1o5nQ';
 
 export class AuthServiceError extends Error {
-  constructor(public code: string, message: string, public status = 400) {
+  constructor(
+    public code: string,
+    message: string,
+    public status = 400,
+  ) {
     super(message);
+    this.name = 'AuthServiceError';
   }
 }
 
+export interface AuthServiceOptions {
+  jwtSecret?: string;
+  accessTokenTtl?: string;
+  refreshTokenTtl?: string;
+  issuer?: string;
+  webUrl?: string;
+  email?: EmailDispatcher;
+  now?: () => Date;
+}
+
 export class AuthService {
+  private readonly jwtConfig: {
+    secret: string;
+    accessTokenTtl: string;
+    refreshTokenTtl: string;
+    issuer: string;
+  };
+  private readonly webUrl: string;
+  private readonly email: EmailDispatcher;
+  private readonly now: () => Date;
+
   constructor(
-    private readonly prisma: PrismaClient,
+    private readonly repo: AuthRepository,
     private readonly logger: Logger,
-  ) {}
+    options: AuthServiceOptions = {},
+  ) {
+    this.jwtConfig = {
+      secret:
+        options.jwtSecret ?? process.env.JWT_SECRET ?? 'dev-secret-change-me-in-prod-at-least-32',
+      accessTokenTtl: options.accessTokenTtl ?? process.env.JWT_ACCESS_EXPIRY ?? '15m',
+      refreshTokenTtl: options.refreshTokenTtl ?? process.env.JWT_REFRESH_EXPIRY ?? '7d',
+      issuer: options.issuer ?? 'partspeddle',
+    };
+    this.webUrl = options.webUrl ?? process.env.WEB_URL ?? 'http://localhost:3000';
+    this.email =
+      options.email ??
+      (async (mail) => {
+        // Lazy import keeps nodemailer out of the unit-test path.
+        const { sendEmail } = await import('../email/sender');
+        await sendEmail(mail);
+      });
+    this.now = options.now ?? (() => new Date());
+  }
 
-  async registerBuyer(input: RegisterBuyer, context: { ip?: string; userAgent?: string }) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: input.email },
-    });
-    if (existing) {
-      throw new AuthServiceError('EMAIL_TAKEN', 'Email is already registered', 409);
-    }
+  // ─── Registration ──────────────────────────────────
+
+  async registerBuyer(input: RegisterBuyer, context: AuthContext) {
+    await this.assertEmailAvailable(input.email);
 
     const passwordHash = await hashPassword(input.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash,
-        role: 'BUYER',
-        country: input.country,
-        preferredLang: input.preferredLang,
-        buyerProfile: {
-          create: {
-            firstName: input.firstName,
-            lastName: input.lastName,
-          },
-        },
+    const user = await this.repo.createUser({
+      email: input.email,
+      passwordHash,
+      role: 'BUYER',
+      country: input.country,
+      preferredLang: input.preferredLang,
+      buyerProfile: {
+        userId: '',
+        firstName: input.firstName,
+        lastName: input.lastName,
       },
     });
 
-    await this.auditLog(user.id, 'USER_REGISTERED', context);
-    await this.sendVerificationEmail(user.id, input.email, input.preferredLang);
+    await this.audit(user.id, 'USER_REGISTERED', context);
+    await this.sendVerificationEmail(user, input.email, input.preferredLang);
 
     return { userId: user.id };
   }
 
-  async registerSeller(input: RegisterSeller, context: { ip?: string; userAgent?: string }) {
-    const existing = await this.prisma.user.findUnique({
-      where: { email: input.email },
-    });
-    if (existing) {
-      throw new AuthServiceError('EMAIL_TAKEN', 'Email is already registered', 409);
-    }
+  async registerSeller(input: RegisterSeller, context: AuthContext) {
+    await this.assertEmailAvailable(input.email);
 
     const passwordHash = await hashPassword(input.password);
 
-    const user = await this.prisma.user.create({
-      data: {
-        email: input.email,
-        passwordHash,
-        role: 'SELLER',
-        country: input.yardCountry,
-        preferredLang: input.preferredLang,
-        sellerProfile: {
-          create: {
-            businessName: input.businessName,
-            businessTaxId: input.businessTaxId,
-            businessPhone: input.businessPhone,
-            yardAddressLine1: input.yardAddressLine1,
-            yardAddressLine2: input.yardAddressLine2,
-            yardCity: input.yardCity,
-            yardState: input.yardState,
-            yardPostalCode: input.yardPostalCode,
-            yardCountry: input.yardCountry,
-            verificationStatus: 'PENDING',
-          },
-        },
+    const user = await this.repo.createUser({
+      email: input.email,
+      passwordHash,
+      role: 'SELLER',
+      country: input.yardCountry,
+      preferredLang: input.preferredLang,
+      sellerProfile: {
+        userId: '',
+        businessName: input.businessName,
+        businessTaxId: input.businessTaxId ?? null,
+        businessPhone: input.businessPhone,
+        yardAddressLine1: input.yardAddressLine1,
+        yardAddressLine2: input.yardAddressLine2 ?? null,
+        yardCity: input.yardCity,
+        yardState: input.yardState,
+        yardPostalCode: input.yardPostalCode,
+        yardCountry: input.yardCountry,
+        verificationStatus: 'PENDING',
       },
     });
 
-    await this.auditLog(user.id, 'SELLER_REGISTERED', context);
-    await this.sendVerificationEmail(user.id, input.email, input.preferredLang);
+    await this.audit(user.id, 'SELLER_REGISTERED', context);
+    await this.sendVerificationEmail(user, input.email, input.preferredLang);
 
     return { userId: user.id };
   }
 
-  async login(input: Login, context: { ip?: string; userAgent?: string }): Promise<TokenPair> {
-    const user = await this.prisma.user.findUnique({
-      where: { email: input.email },
-    });
+  // ─── Login / sessions ──────────────────────────────
+
+  async login(input: Login, context: AuthContext): Promise<TokenPair> {
+    const user = await this.repo.findUserByEmail(input.email);
 
     if (!user || user.deletedAt) {
-      // Constant-time: still hash something to prevent timing attacks
-      await verifyPassword('$argon2id$v=19$m=19456,t=2,p=1$fake$fake', input.password);
+      // Constant-time: hash regardless so unknown emails cost the same.
+      await verifyPassword(DUMMY_HASH, input.password);
       throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
-    // Check lockout
-    if (user.lockedUntil && user.lockedUntil > new Date()) {
+    if (user.lockedUntil && user.lockedUntil.getTime() > this.now().getTime()) {
       throw new AuthServiceError(
         'ACCOUNT_LOCKED',
         `Account locked until ${user.lockedUntil.toISOString()}`,
@@ -128,236 +167,181 @@ export class AuthService {
 
     const valid = await verifyPassword(user.passwordHash, input.password);
     if (!valid) {
-      await this.recordFailedLogin(user.id, context);
+      await this.recordFailedLogin(user, context);
       throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
-    // Reset failed attempts
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: {
-        failedLoginAttempts: 0,
-        lockedUntil: null,
-        lastLoginAt: new Date(),
-        lastLoginIp: context.ip,
-      },
+    await this.repo.updateUser(user.id, {
+      failedLoginAttempts: 0,
+      lockedUntil: null,
+      lastLoginAt: this.now(),
+      lastLoginIp: context.ip ?? null,
     });
 
-    await this.auditLog(user.id, 'LOGIN_SUCCESS', context);
+    await this.audit(user.id, 'LOGIN_SUCCESS', context);
 
     return this.createTokenPair(user, context);
   }
 
-  async refresh(
-    refreshToken: string,
-    context: { ip?: string; userAgent?: string },
-  ): Promise<TokenPair> {
+  async refresh(refreshToken: string, context: AuthContext): Promise<TokenPair> {
     const tokenHash = hashToken(refreshToken);
+    const session = await this.repo.findSessionByTokenHash(tokenHash);
 
-    const session = await this.prisma.session.findUnique({
-      where: { refreshTokenHash: tokenHash },
-      include: { user: true },
-    });
-
-    if (!session || session.revokedAt || session.expiresAt < new Date()) {
+    if (!session || session.revokedAt || session.expiresAt.getTime() < this.now().getTime()) {
       throw new AuthServiceError('INVALID_TOKEN', 'Invalid or expired refresh token', 401);
     }
 
-    if (session.user.deletedAt) {
+    const user = await this.repo.findUserById(session.userId);
+    if (!user || user.deletedAt) {
       throw new AuthServiceError('USER_DELETED', 'User no longer exists', 401);
     }
 
-    // Rotate: revoke old, issue new
-    await this.prisma.session.update({
-      where: { id: session.id },
-      data: { revokedAt: new Date() },
-    });
+    // Rotate: the presented token is burned before a new one is minted.
+    await this.repo.revokeSession(session.id);
 
-    return this.createTokenPair(session.user, context);
+    return this.createTokenPair(user, context);
   }
 
   async logout(refreshToken: string) {
-    const tokenHash = hashToken(refreshToken);
-    await this.prisma.session.updateMany({
-      where: { refreshTokenHash: tokenHash, revokedAt: null },
-      data: { revokedAt: new Date() },
-    });
+    await this.repo.revokeSessionByTokenHash(hashToken(refreshToken));
   }
+
+  // ─── Email verification ────────────────────────────
 
   async verifyEmail(token: string) {
     const tokenHash = hashToken(token);
+    const record = await this.repo.findVerificationTokenByHash(tokenHash);
 
-    const verification = await this.prisma.verificationToken.findUnique({
-      where: { tokenHash },
-      include: { user: true },
-    });
-
-    if (!verification || verification.usedAt || verification.expiresAt < new Date()) {
+    if (!record || record.usedAt || record.expiresAt.getTime() < this.now().getTime()) {
       throw new AuthServiceError('INVALID_TOKEN', 'Invalid or expired verification link', 400);
     }
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: verification.userId },
-        data: { emailVerified: true, emailVerifiedAt: new Date() },
-      }),
-      this.prisma.verificationToken.update({
-        where: { id: verification.id },
-        data: { usedAt: new Date() },
-      }),
-    ]);
+    await this.repo.updateUser(record.userId, {
+      emailVerified: true,
+      emailVerifiedAt: this.now(),
+    });
+    await this.repo.markVerificationTokenUsed(record.id);
 
-    return { userId: verification.userId };
+    return { userId: record.userId };
   }
 
+  // ─── Password reset ────────────────────────────────
+
   async requestPasswordReset(email: string, lang: 'EN' | 'ES' | 'FR' = 'EN') {
-    // Always return success to prevent email enumeration
-    const user = await this.prisma.user.findUnique({ where: { email } });
+    // Always resolves — never reveal whether the account exists.
+    const user = await this.repo.findUserByEmail(email);
     if (!user || user.deletedAt) {
-      this.logger.info({ email }, 'Password reset requested for non-existent email');
+      this.logger.info({ email }, 'Password reset requested for unknown email');
       return;
     }
 
     const { raw, hash } = generateToken();
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60); // 1 hour
 
-    await this.prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hash,
-        expiresAt,
-      },
+    await this.repo.createPasswordResetToken({
+      userId: user.id,
+      tokenHash: hash,
+      expiresAt: new Date(this.now().getTime() + PASSWORD_RESET_TTL_MS),
     });
 
-    await sendEmail({
+    await this.email({
       to: email,
       subject: lang === 'ES' ? 'Restablecer contraseña' : 'Reset your password',
-      body: `${process.env.WEB_URL ?? 'http://localhost:3000'}/auth/reset?token=${raw}`,
+      body: `${this.webUrl}/auth/reset?token=${raw}`,
     });
   }
 
   async resetPassword(token: string, newPassword: string) {
     const tokenHash = hashToken(token);
+    const record = await this.repo.findPasswordResetTokenByHash(tokenHash);
 
-    const reset = await this.prisma.passwordResetToken.findUnique({
-      where: { tokenHash },
-    });
-
-    if (!reset || reset.usedAt || reset.expiresAt < new Date()) {
+    if (!record || record.usedAt || record.expiresAt.getTime() < this.now().getTime()) {
       throw new AuthServiceError('INVALID_TOKEN', 'Invalid or expired reset link', 400);
     }
 
     const passwordHash = await hashPassword(newPassword);
 
-    await this.prisma.$transaction([
-      this.prisma.user.update({
-        where: { id: reset.userId },
-        data: { passwordHash },
-      }),
-      this.prisma.passwordResetToken.update({
-        where: { id: reset.id },
-        data: { usedAt: new Date() },
-      }),
-      // Revoke all existing sessions
-      this.prisma.session.updateMany({
-        where: { userId: reset.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
+    await this.repo.updateUser(record.userId, { passwordHash });
+    await this.repo.markPasswordResetTokenUsed(record.id);
+    // A password reset invalidates every outstanding session.
+    await this.repo.revokeAllSessionsForUser(record.userId);
   }
 
-  // ─── Private helpers ────────────────────────────────
+  // ─── Internals ─────────────────────────────────────
 
-  private async createTokenPair(
-    user: { id: string; email: string; role: string; country: string },
-    context: { ip?: string; userAgent?: string },
-  ): Promise<TokenPair> {
+  private async assertEmailAvailable(email: string) {
+    const existing = await this.repo.findUserByEmail(email);
+    if (existing) {
+      throw new AuthServiceError('EMAIL_TAKEN', 'Email is already registered', 409);
+    }
+  }
+
+  private async createTokenPair(user: UserRecord, context: AuthContext): Promise<TokenPair> {
     const payload: Omit<JwtPayload, 'iat' | 'exp'> = {
       sub: user.id,
       email: user.email,
-      role: user.role as JwtPayload['role'],
-      country: user.country as JwtPayload['country'],
+      role: user.role,
+      country: user.country,
     };
 
-    const { token: accessToken, expiresAt: accessExp } = await signAccessToken(
+    const { token: accessToken, expiresAt: accessTokenExpiresAt } = await signAccessToken(
       payload,
-      jwtConfig,
+      this.jwtConfig,
     );
 
-    const { raw: refreshToken, hash: refreshHash } = generateToken();
-    const refreshExp = generateRefreshTokenExpiry(jwtConfig);
+    const { raw: refreshToken, hash: refreshTokenHash } = generateToken();
+    const refreshTokenExpiresAt = generateRefreshTokenExpiry(this.jwtConfig);
 
-    await this.prisma.session.create({
-      data: {
-        userId: user.id,
-        refreshTokenHash: refreshHash,
-        expiresAt: refreshExp,
-        ipAddress: context.ip,
-        userAgent: context.userAgent,
-      },
+    await this.repo.createSession({
+      userId: user.id,
+      refreshTokenHash,
+      expiresAt: refreshTokenExpiresAt,
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
     });
 
-    return {
-      accessToken,
-      refreshToken,
-      accessTokenExpiresAt: accessExp,
-      refreshTokenExpiresAt: refreshExp,
-    };
+    return { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt };
   }
 
-  private async recordFailedLogin(userId: string, context: { ip?: string }) {
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: { failedLoginAttempts: { increment: 1 } },
-    });
+  private async recordFailedLogin(user: UserRecord, context: AuthContext) {
+    const attempts = user.failedLoginAttempts + 1;
 
-    if (user.failedLoginAttempts >= MAX_FAILED_ATTEMPTS) {
-      await this.prisma.user.update({
-        where: { id: userId },
-        data: {
-          lockedUntil: new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000),
-          failedLoginAttempts: 0,
-        },
+    if (attempts >= MAX_FAILED_ATTEMPTS) {
+      const lockedUntil = new Date(this.now().getTime() + LOCKOUT_MINUTES * 60 * 1000);
+      await this.repo.updateUser(user.id, {
+        failedLoginAttempts: attempts,
+        lockedUntil,
       });
-      this.logger.warn({ userId, ip: context.ip }, 'Account locked due to failed logins');
+      this.logger.warn({ userId: user.id, ip: context.ip }, 'Account locked after failed logins');
+    } else {
+      await this.repo.updateUser(user.id, { failedLoginAttempts: attempts });
     }
 
-    await this.auditLog(userId, 'LOGIN_FAILED', context);
+    await this.audit(user.id, 'LOGIN_FAILED', context);
   }
 
-  private async sendVerificationEmail(userId: string, email: string, lang: 'EN' | 'ES' | 'FR') {
+  private async sendVerificationEmail(user: UserRecord, email: string, lang: 'EN' | 'ES' | 'FR') {
     const { raw, hash } = generateToken();
-    const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 24); // 24 hours
 
-    await this.prisma.verificationToken.create({
-      data: {
-        userId,
-        tokenHash: hash,
-        purpose: 'EMAIL_VERIFICATION',
-        expiresAt,
-      },
+    await this.repo.createVerificationToken({
+      userId: user.id,
+      tokenHash: hash,
+      purpose: 'EMAIL_VERIFICATION',
+      expiresAt: new Date(this.now().getTime() + VERIFICATION_TTL_MS),
     });
 
-    const subject = lang === 'ES' ? 'Verifica tu correo' : 'Verify your email';
-    await sendEmail({
+    await this.email({
       to: email,
-      subject,
-      body: `${process.env.WEB_URL ?? 'http://localhost:3000'}/auth/verify?token=${raw}`,
+      subject: lang === 'ES' ? 'Verifica tu correo' : 'Verify your email',
+      body: `${this.webUrl}/auth/verify?token=${raw}`,
     });
   }
 
-  private async auditLog(
-    userId: string,
-    action: string,
-    context: { ip?: string; userAgent?: string },
-  ) {
-    await this.prisma.auditLog.create({
-      data: {
-        userId,
-        action,
-        ipAddress: context.ip,
-        userAgent: context.userAgent,
-      },
+  private async audit(userId: string, action: string, context: AuthContext) {
+    await this.repo.writeAuditLog({
+      userId,
+      action,
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
     });
   }
 }
