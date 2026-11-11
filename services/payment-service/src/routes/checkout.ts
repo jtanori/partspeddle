@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '@partspeddle/db';
-import { stripe, calculateFees } from '../lib/stripe';
+import { stripe } from '../lib/stripe';
+import { calculateSplit } from '../lib/escrow';
 import { checkProhibited } from '../lib/prohibited';
 
 export async function checkoutRoutes(fastify: FastifyInstance) {
@@ -33,7 +34,9 @@ export async function checkoutRoutes(fastify: FastifyInstance) {
 
     const amountCents = Math.round(Number(listing.price) * 100);
     const feePercent = Number(sellerProfile.platformFeePercent || 12);
-    const platformFeeCents = calculateFees(amountCents, feePercent);
+    // Single source of truth for the split, shared with the border-scan payout.
+    const split = calculateSplit(amountCents / 100, feePercent);
+    const platformFeeCents = split.feeCents;
 
     // 3. Create Stripe Payment Intent with Escrow Hold
     // We use "transfer_group" to link this charge to a future payout
