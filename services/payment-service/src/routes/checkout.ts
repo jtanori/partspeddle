@@ -1,6 +1,7 @@
 import { FastifyInstance } from 'fastify';
 import { prisma } from '@partspeddle/db';
-import { stripe, PROHIBITED_HTS, calculateFees } from '../lib/stripe';
+import { stripe, calculateFees } from '../lib/stripe';
+import { checkProhibited } from '../lib/prohibited';
 
 export async function checkoutRoutes(fastify: FastifyInstance) {
   fastify.post('/create-intent', async (request, reply) => {
@@ -16,10 +17,12 @@ export async function checkoutRoutes(fastify: FastifyInstance) {
     if (!listing) return reply.code(404).send({ error: 'Listing not found' });
 
     // 2. Guardrail: Prohibited HTS Check
-    if (listing.htsCode && PROHIBITED_HTS.includes(listing.htsCode)) {
-      return reply.code(403).send({
-        error: 'PROHIBITED_ITEM',
-        message: 'Used catalytic converters and airbags cannot be shipped cross-border.',
+    // Matches the heading *and* every subheading beneath it (8421.39.01).
+    const prohibited = checkProhibited({ htsCode: listing.htsCode });
+    if (prohibited.prohibited) {
+      return reply.code(prohibited.status!).send({
+        error: prohibited.code,
+        message: prohibited.message,
       });
     }
 

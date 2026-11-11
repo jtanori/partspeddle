@@ -39,6 +39,12 @@ describe('pnpm workspace', () => {
       'packages/auth',
       'packages/config',
       'packages/logger',
+      'packages/catalog',
+      'services/listing-service',
+      'services/order-service',
+      'services/payment-service',
+      'services/chat-service',
+      'services/dispute-service',
     ];
     for (const member of members) {
       const pkg = JSON.parse(read(`${member}/package.json`)) as {

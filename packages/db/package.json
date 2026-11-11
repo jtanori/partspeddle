@@ -9,7 +9,8 @@
     "migrate": "prisma migrate dev",
     "migrate:deploy": "prisma migrate deploy",
     "studio": "prisma studio",
-    "seed": "tsx prisma/seed.ts"
+    "seed": "tsx prisma/seed.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@prisma/client": "^5.15.0"
@@ -17,9 +18,14 @@
   "devDependencies": {
     "prisma": "^5.15.0",
     "tsx": "^4.11.0",
-    "typescript": "^5.4.0"
+    "typescript": "^5.4.0",
+    "@types/node": "^20.14.0"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./hts": "./src/hts.ts"
   }
 }
