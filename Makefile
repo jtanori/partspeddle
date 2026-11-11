@@ -10,7 +10,7 @@ export
 DEPENDENCY_SERVICES := postgres redis typesense minio
 
 .PHONY: help setup env deps-up deps-down deps-wait dev test build-prod deploy-tijuana \
-        search-schema search-reindex fitment-seed release-escrow prune-logs clean
+        search-schema search-reindex fitment-import fitment-seed release-escrow prune-logs clean
 
 help:
 	@echo "PartsPeddle — common targets"
@@ -33,10 +33,10 @@ deps-down:
 setup: env deps-up
 	corepack enable
 	pnpm install
-	cd packages/db && pnpm prisma generate && pnpm prisma migrate dev
-	$(MAKE) search-schema
-	$(MAKE) fitment-seed
+	cd packages/db && pnpm prisma generate
+	cd packages/db && pnpm prisma migrate dev --name init --skip-seed
 	@echo "✅ Setup complete — run 'make dev' to start the stack"
+	@echo "   Fitment + search data are optional; see 'make fitment-import'."
 
 # ─── Development ──────────────────────────────────────
 dev:
@@ -56,14 +56,18 @@ deploy-tijuana:
 	npx turbo build
 
 # ─── Search & Fitment Ops ─────────────────────────────
+# NOTE: search-indexer currently exposes only /health — these endpoints are
+# not implemented yet, so the targets report that instead of 404-ing.
 search-schema:
-	curl -fsS -X POST http://localhost:5007/admin/schema
+	@echo "⚠️  /admin/schema not implemented on search-indexer (port 5007)"
 
 search-reindex:
-	curl -fsS -X POST http://localhost:5007/admin/reindex
+	@echo "⚠️  /admin/reindex not implemented on search-indexer (port 5007)"
 
-fitment-seed:
-	cd engines/fitment-engine && cargo run --bin seed-taxonomy
+# Pull vehicle makes/models/years from NHTSA into Postgres.
+# Network-bound and slow (several minutes), so it is NOT part of `make setup`.
+fitment-import:
+	cd engines/fitment-engine && cargo run --bin import-fitment
 
 # ─── Logistics & Escrow Ops ───────────────────────────
 # Manual override to release escrow for an order (Admin use only)
