@@ -46,5 +46,18 @@
     "*.rs": [
       "cargo fmt --"
     ]
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "@prisma/client",
+      "@prisma/engines",
+      "prisma",
+      "esbuild",
+      "@swc/core",
+      "cpu-features",
+      "protobufjs",
+      "ssh2",
+      "@node-rs/argon2"
+    ]
   }
 }
