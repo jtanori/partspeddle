@@ -155,6 +155,15 @@ importers:
         specifier: ^1.6.0
         version: 1.6.1(@types/node@20.19.43)
 
+  packages/chat:
+    devDependencies:
+      typescript:
+        specifier: ^5.4.0
+        version: 5.9.3
+      vitest:
+        specifier: ^1.6.0
+        version: 1.6.1(@types/node@20.19.43)
+
   packages/config:
     dependencies:
       dotenv:
@@ -297,6 +306,9 @@ importers:
 
   services/chat-service:
     dependencies:
+      '@partspeddle/chat':
+        specifier: workspace:*
+        version: link:../../packages/chat
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db

@@ -40,6 +40,7 @@ describe('pnpm workspace', () => {
       'packages/config',
       'packages/logger',
       'packages/catalog',
+      'packages/chat',
       'services/listing-service',
       'services/order-service',
       'services/payment-service',
