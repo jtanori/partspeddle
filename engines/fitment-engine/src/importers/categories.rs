@@ -1,6 +1,6 @@
 //! Part category taxonomy seeder.
 //!
-//! Loads the standard taxonomy from a CSV file into part_categories table.
+//! Loads the standard taxonomy into part_categories table.
 
 use anyhow::Result;
 use sqlx::PgPool;
@@ -19,7 +19,6 @@ pub struct CategoryDef {
 }
 
 /// Core taxonomy — starts with top-level categories and most common parts.
-/// In production, this expands to 500+ categories imported from CSV.
 pub const CORE_CATEGORIES: &[CategoryDef] = &[
     // ─── Systems (top-level) ──────────────────────────
     CategoryDef { name: "Engine", slug: "engine", system: "powertrain", parent_slug: None, aliases: &["motor"] },
@@ -108,7 +107,6 @@ pub const CORE_CATEGORIES: &[CategoryDef] = &[
     // ─── Exhaust subcategories ────────────────────────
     CategoryDef { name: "Muffler", slug: "muffler", system: "powertrain", parent_slug: Some("exhaust"), aliases: &["silencer"] },
     CategoryDef { name: "Exhaust Manifold", slug: "exhaust-manifold", system: "powertrain", parent_slug: Some("exhaust"), aliases: &["header"] },
-    // Note: Catalytic converters are prohibited for used sale across borders
 ];
 
 impl CategoryImporter {
@@ -119,7 +117,7 @@ impl CategoryImporter {
     pub async fn seed(&self) -> Result<SeedStats> {
         let mut stats = SeedStats::default();
 
-        // Two-pass: first insert parents, then children
+        // Two-pass: first insert top-level parents, then children
         for cat in CORE_CATEGORIES.iter().filter(|c| c.parent_slug.is_none()) {
             self.insert_category(cat, None).await?;
             stats.inserted += 1;
@@ -127,7 +125,7 @@ impl CategoryImporter {
 
         for cat in CORE_CATEGORIES.iter().filter(|c| c.parent_slug.is_some()) {
             let parent_id = self.find_by_slug(cat.parent_slug.unwrap()).await?;
-            self.insert_category(cat, parent_id).await?;
+            self.insert_category(cat, parent_id.as_deref()).await?;
             stats.inserted += 1;
         }
 
@@ -138,12 +136,14 @@ impl CategoryImporter {
     async fn insert_category(
         &self,
         cat: &CategoryDef,
-        parent_id: Option<uuid::Uuid>,
+        parent_id: Option<&str>,
     ) -> Result<()> {
+        let id = uuid::Uuid::new_v4().to_string();
+
         sqlx::query(
             r#"
-            INSERT INTO part_categories (name, slug, system, parent_id, aliases)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO part_categories (id, name, slug, system, parent_id, aliases)
+            VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT (slug) DO UPDATE SET
                 name = EXCLUDED.name,
                 system = EXCLUDED.system,
@@ -151,6 +151,7 @@ impl CategoryImporter {
                 aliases = EXCLUDED.aliases
             "#,
         )
+        .bind(id)
         .bind(cat.name)
         .bind(cat.slug)
         .bind(cat.system)
@@ -162,8 +163,8 @@ impl CategoryImporter {
         Ok(())
     }
 
-    async fn find_by_slug(&self, slug: &str) -> Result<Option<uuid::Uuid>> {
-        let row: Option<(uuid::Uuid,)> = sqlx::query_as(
+    async fn find_by_slug(&self, slug: &str) -> Result<Option<String>> {
+        let row: Option<(String,)> = sqlx::query_as(
             "SELECT id FROM part_categories WHERE slug = $1"
         )
         .bind(slug)

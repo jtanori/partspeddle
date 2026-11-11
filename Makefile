@@ -33,7 +33,7 @@ search-reindex:
 	curl -X POST http://localhost:5007/admin/reindex
 
 fitment-seed:
-	cd engines/fitment-engine && cargo run --bin seed-taxonomy
+	cd engines/fitment-engine && SKIP_NHTSA=1 cargo run --bin import-fitment
 
 # --- Logistics & Escrow Ops ---
 # Manual override to release escrow for an order (Admin use only)

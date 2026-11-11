@@ -207,27 +207,29 @@ model AuditLog {
 
 // --- LISTINGS & CATALOG ---
 model Listing {
-  id               String         @id @default(uuid())
+  id               String        @id @default(uuid())
   sellerId         String
-  seller           User           @relation(fields: [sellerId], references: [id])
-  vehicleId        String
-  partCategoryId   String
+  seller           User          @relation(fields: [sellerId], references: [id])
+  vehicleId        String?
+  vehicle          Vehicle?      @relation(fields: [vehicleId], references: [id])
+  partCategoryId   String?
+  partCategory     PartCategory? @relation(fields: [partCategoryId], references: [id])
   oemPartNumber    String?
   interchangeGroup String?
   title            String
-  description      String         @db.Text
-  price            Decimal        @db.Decimal(12, 2)
-  currency         String         @default("USD")
-  condition        PartCondition  @default(USED_OEM_A)
-  status           ListingStatus  @default(DRAFT)
+  description      String        @db.Text
+  price            Decimal       @db.Decimal(12, 2)
+  currency         String        @default("USD")
+  condition        PartCondition @default(USED_OEM_A)
+  status           ListingStatus @default(DRAFT)
   weightKg         Float?
   lengthCm         Int?
   widthCm          Int?
   heightCm         Int?
   htsCode          String?
-  views            Int            @default(0)
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  views            Int           @default(0)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
   images           ListingImage[]
   orders           Order[]
 
@@ -365,4 +367,97 @@ model SearchEvent {
 
   @@index([createdAt(sort: Desc)])
   @@index([zeroResults, createdAt(sort: Desc)])
+}
+
+// --- FITMENT ENGINE TABLES ---
+model Vehicle {
+  id        String    @id @default(uuid())
+  make      String
+  model     String
+  year      Int
+  trim      String?
+  submodel  String?
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  fitments  Fitment[]
+  listings  Listing[]
+
+  @@map("vehicles")
+  @@index([make, model, year])
+}
+
+model PartCategory {
+  id          String         @id @default(uuid())
+  name        String
+  slug        String         @unique
+  system      String         @default("GENERAL")
+  description String?        @db.Text
+  parentId    String?        @map("parent_id")
+  parent      PartCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children    PartCategory[] @relation("CategoryHierarchy")
+  aliases     String[]       @default([])
+  createdAt   DateTime       @default(now()) @map("created_at")
+  oemParts    OemPart[]
+  listings    Listing[]
+
+  @@map("part_categories")
+  @@index([slug])
+}
+
+model OemPart {
+  id               String        @id @default(uuid())
+  partNumber       String        @map("part_number")
+  normalizedNumber String        @unique @map("normalized_number")
+  name             String
+  categoryId       String?       @map("category_id")
+  category         PartCategory? @relation(fields: [categoryId], references: [id])
+  manufacturer     String
+  createdAt        DateTime      @default(now()) @map("created_at")
+  fitments         Fitment[]
+
+  @@map("oem_parts")
+  @@index([partNumber])
+  @@index([normalizedNumber])
+}
+
+model Fitment {
+  id         String   @id @default(uuid())
+  oemPartId  String   @map("oem_part_id")
+  oemPart    OemPart  @relation(fields: [oemPartId], references: [id], onDelete: Cascade)
+  vehicleId  String   @map("vehicle_id")
+  vehicle    Vehicle  @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+  position   String?
+  notes      String?  @db.Text
+  confidence Float    @default(1.0)
+  source     String   @default("NHTSA")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("fitment")
+  @@unique([oemPartId, vehicleId])
+  @@index([oemPartId])
+  @@index([vehicleId])
+}
+
+model Interchange {
+  id               String   @id @default(uuid())
+  partAId          String   @map("part_a_id")
+  partBId          String   @map("part_b_id")
+  interchangeGroup String?  @map("interchange_group")
+  notes            String?  @db.Text
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@map("interchange")
+  @@index([partAId])
+  @@index([partBId])
+}
+
+model VinCache {
+  vin       String   @id @db.VarChar(17)
+  make      String
+  model     String
+  year      Int
+  engine    String?
+  decodedAt DateTime @default(now()) @map("decoded_at")
+
+  @@map("vin_cache")
 }
