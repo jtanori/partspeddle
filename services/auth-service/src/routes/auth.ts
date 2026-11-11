@@ -10,7 +10,6 @@ import {
 } from '@partspeddle/validators';
 import { AuthService, AuthServiceError } from '../services/auth-service';
 import { PrismaAuthRepository } from '../services/prisma-repository';
-import { z } from 'zod';
 
 export async function authRoutes(app: FastifyInstance) {
   const authService = new AuthService(new PrismaAuthRepository(app.prisma), app.logger);

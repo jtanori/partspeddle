@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { requireAuth } from '../middleware/auth';
 import { AddressSchema } from '@partspeddle/validators';
-import { z } from 'zod';
 
 export async function addressRoutes(app: FastifyInstance) {
   app.get('/', { preValidation: requireAuth }, async (req: any) => {

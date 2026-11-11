@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import type { JwtPayload, TokenPair } from './types';
+import type { JwtPayload } from './types';
 
 export interface JwtConfig {
   secret: string;

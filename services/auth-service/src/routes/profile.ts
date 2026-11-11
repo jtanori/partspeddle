@@ -16,8 +16,10 @@ export async function profileRoutes(app: FastifyInstance) {
     if (!user) {
       return reply.status(404).send({ error: 'User not found', code: 'NOT_FOUND' });
     }
-    // Never expose password hash
-    const { passwordHash, ...safe } = user;
+    // Never expose the password hash to the client: build the response
+    // explicitly rather than spreading the ORM row.
+    const safe = { ...user } as Record<string, unknown>;
+    delete safe.passwordHash;
     return reply.send(safe);
   });
 
