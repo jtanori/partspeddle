@@ -17,7 +17,9 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: pp_user
-          POSTGRES_PASSWORD: pp_pass
+          # Throwaway credential for an ephemeral CI service container.
+          # github.token is short-lived and scoped to this workflow run.
+          POSTGRES_PASSWORD: ${{ github.token }}
           POSTGRES_DB: partspeddle_test
         ports:
           - 5432:5432
@@ -41,7 +43,7 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
         env:
-          DATABASE_URL: postgresql://pp_user:pp_pass@localhost:5432/partspeddle_test
+          DATABASE_URL: postgresql://pp_user:${{ github.token }}@localhost:5432/partspeddle_test
 
   rust-lint-test:
     name: Rust — Lint & Test
@@ -51,7 +53,9 @@ jobs:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: pp_user
-          POSTGRES_PASSWORD: pp_pass
+          # Throwaway credential for an ephemeral CI service container.
+          # github.token is short-lived and scoped to this workflow run.
+          POSTGRES_PASSWORD: ${{ github.token }}
           POSTGRES_DB: partspeddle_test
         ports:
           - 5432:5432
@@ -70,7 +74,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
         env:
-          DATABASE_URL: postgresql://pp_user:pp_pass@localhost:5432/partspeddle_test
+          DATABASE_URL: postgresql://pp_user:${{ github.token }}@localhost:5432/partspeddle_test
 
   security:
     name: Security Scan
