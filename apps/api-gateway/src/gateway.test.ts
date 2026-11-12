@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+
+import { describe, expect, it, vi } from 'vitest';
 import { buildGateway, upstreams } from './index';
 
 describe('api gateway route table', () => {
@@ -72,6 +75,43 @@ describe('api gateway route table', () => {
       expect(body.upstreams).toHaveLength(upstreams.length);
     } finally {
       await app.close();
+    }
+  });
+
+  it('forwards the full /api/v1 path upstream (does not strip the prefix)', async () => {
+    // Regression: `rewritePrefix: ''` REPLACES the matched prefix with an
+    // empty string, so GET /api/v1/auth/login was forwarded as GET /login and
+    // 404'd — every service mounts its full path.
+    //
+    // Assert on the path the upstream actually receives. Pointing the upstream
+    // at a local listener and recording the request is the only way to catch
+    // this; asserting on config values would not.
+    const received: string[] = [];
+
+    const server = createServer((req, res) => {
+      received.push(req.url ?? '');
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ ok: true }));
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+
+    // `upstreams` is built at module load, so the env var must be set before
+    // importing the gateway. Dynamic import after assignment is the reliable
+    // way; a top-level import would have already captured localhost:4001.
+    process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${port}`;
+    vi.resetModules();
+    const { buildGateway: buildFresh } = await import('./index');
+    const app = await buildFresh();
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/auth/login' });
+      expect(res.statusCode).toBe(200);
+      expect(received).toContain('/api/v1/auth/login');
+    } finally {
+      await app.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      delete process.env.AUTH_SERVICE_URL;
     }
   });
 });

@@ -8,6 +8,7 @@ import {
   planBorderPayout,
   type OrderStatus,
 } from '../lib/escrow';
+import { authenticateScanner } from '../lib/scanner-auth';
 
 /**
  * Escrow release — called by the parcel company's border scanner when a
@@ -20,16 +21,14 @@ export async function payoutRoutes(fastify: FastifyInstance) {
   fastify.post('/border-scan/:orderId', async (request, reply) => {
     const { orderId } = request.params as { orderId: string };
 
-    // The scanner is an internal service; require its shared secret.
-    const expected = process.env.BORDER_SCANNER_SECRET;
-    if (expected) {
-      const provided = request.headers['x-scanner-secret'];
-      if (provided !== expected) {
-        return reply.code(401).send({
-          error: 'Unauthorized',
-          code: 'SCANNER_UNAUTHORIZED',
-        });
-      }
+    // Fail closed: an unset secret is a misconfiguration, not permission to pay.
+    const auth = authenticateScanner(
+      request.headers['x-scanner-secret'],
+      process.env.BORDER_SCANNER_SECRET,
+    );
+    if (!auth.ok) {
+      if (auth.status === 503) request.log.error(auth.error);
+      return reply.code(auth.status).send({ error: auth.error, code: auth.code });
     }
 
     const order = await prisma.order.findUnique({

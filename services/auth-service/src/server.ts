@@ -6,6 +6,7 @@ import cookie from '@fastify/cookie';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { PrismaClient } from '@prisma/client';
 import { createLogger } from '@partspeddle/logger';
+import { resolveCookieSecret } from '@partspeddle/auth';
 import { registerRoutes } from './routes';
 import { errorHandler } from './middleware/error-handler';
 import type { ZodFastifyInstance } from './types';
@@ -35,7 +36,8 @@ export async function buildServer(): Promise<ZodFastifyInstance> {
     credentials: true,
   });
   await app.register(cookie, {
-    secret: process.env.COOKIE_SECRET ?? 'change-me-in-prod',
+    // Throws in production when COOKIE_SECRET is unset.
+    secret: resolveCookieSecret(),
   });
   await app.register(rateLimit, {
     max: 100,

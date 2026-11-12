@@ -58,4 +58,29 @@ describe('prohibited HTS guard', () => {
   it('keeps the legacy PROHIBITED_HTS export for existing callers', () => {
     expect(PROHIBITED_HTS).toEqual(['8421.39', '8708.95']);
   });
+
+  describe('flagged listings without a matching HTS code', () => {
+    // Regression: checkout called checkProhibited({ htsCode }) only, so a
+    // listing flagged isProhibited with a null/other code reached payment.
+    it('blocks when isProhibited is set and htsCode is null', () => {
+      const result = checkProhibited({ htsCode: null, isProhibited: true });
+      expect(result.prohibited).toBe(true);
+      expect(result.status).toBe(PROHIBITED_ITEM_STATUS);
+      expect(result.code).toBe(PROHIBITED_ITEM_CODE);
+    });
+
+    it('blocks when isProhibited is set and htsCode is unrelated', () => {
+      expect(checkProhibited({ htsCode: '8708.99.81', isProhibited: true }).prohibited).toBe(true);
+    });
+
+    it('allows a clean listing with no flag and a permitted code', () => {
+      expect(checkProhibited({ htsCode: '8708.99.81', isProhibited: false }).prohibited).toBe(
+        false,
+      );
+    });
+
+    it('blocks on the code even when the flag is false', () => {
+      expect(checkProhibited({ htsCode: '8421.39', isProhibited: false }).prohibited).toBe(true);
+    });
+  });
 });

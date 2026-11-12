@@ -6,6 +6,7 @@ import {
   hashToken,
   generateRefreshTokenExpiry,
 } from '@partspeddle/auth';
+import { resolveJwtSecret } from '@partspeddle/auth';
 import type { TokenPair, JwtPayload } from '@partspeddle/auth';
 import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
@@ -71,8 +72,9 @@ export class AuthService {
     options: AuthServiceOptions = {},
   ) {
     this.jwtConfig = {
-      secret:
-        options.jwtSecret ?? process.env.JWT_SECRET ?? 'dev-secret-change-me-in-prod-at-least-32',
+      // An explicit option (tests) wins; otherwise resolveSecret throws in
+      // production when JWT_SECRET is unset.
+      secret: options.jwtSecret ?? resolveJwtSecret(),
       accessTokenTtl: options.accessTokenTtl ?? process.env.JWT_ACCESS_EXPIRY ?? '15m',
       refreshTokenTtl: options.refreshTokenTtl ?? process.env.JWT_REFRESH_EXPIRY ?? '7d',
       issuer: options.issuer ?? 'partspeddle',

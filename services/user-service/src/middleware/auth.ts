@@ -1,5 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { verifyAccessToken } from '@partspeddle/auth';
+import { resolveJwtSecret, verifyAccessToken } from '@partspeddle/auth';
 import type { JwtPayload } from '@partspeddle/auth';
 
 export interface AuthConfig {
@@ -9,7 +9,8 @@ export interface AuthConfig {
 
 export function authConfigFromEnv(): AuthConfig {
   return {
-    secret: process.env.JWT_SECRET ?? 'dev-secret-change-me-in-prod-at-least-32',
+    // Throws in production when JWT_SECRET is unset.
+    secret: resolveJwtSecret(),
     issuer: 'partspeddle',
   };
 }

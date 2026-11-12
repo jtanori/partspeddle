@@ -134,8 +134,12 @@ export async function buildGateway() {
     await app.register(proxy, {
       upstream: upstream.url,
       prefix: upstream.prefix,
-      // Keep the public prefix intact — every service mounts `/api/v1/<domain>`.
-      rewritePrefix: '',
+      // `rewritePrefix` REPLACES the matched prefix, it does not preserve it.
+      // An empty string therefore stripped `/api/v1/auth` -> `/login`, and
+      // every proxied route 404'd because each service mounts its full path
+      // (`/api/v1/auth`, `/api/v1/addresses`, …). Setting it to the prefix
+      // itself is a no-op rewrite, so the path is forwarded verbatim.
+      rewritePrefix: upstream.prefix,
     });
   }
 

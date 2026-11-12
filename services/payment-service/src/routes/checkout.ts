@@ -19,7 +19,14 @@ export async function checkoutRoutes(fastify: FastifyInstance) {
 
     // 2. Guardrail: Prohibited HTS Check
     // Matches the heading *and* every subheading beneath it (8421.39.01).
-    const prohibited = checkProhibited({ htsCode: listing.htsCode });
+    //
+    // `isProhibited` must be passed too: a listing can be flagged at creation
+    // (Issue #4) while carrying a null or unrelated htsCode, and checking only
+    // the code let that listing through to payment.
+    const prohibited = checkProhibited({
+      htsCode: listing.htsCode,
+      isProhibited: listing.isProhibited,
+    });
     if (prohibited.prohibited) {
       return reply.code(prohibited.status!).send({
         error: prohibited.code,

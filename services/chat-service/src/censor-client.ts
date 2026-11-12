@@ -2,9 +2,17 @@
  * Client for the Rust censor-engine (:5003) — Issue #9.
  *
  * All chat messages MUST pass through the censor engine before being emitted.
- * If the engine is unreachable we fail *closed*: falling back to delivering the
- * raw text would silently defeat the anti-leakage rule, so the local mirror is
- * used instead (same rules, lower throughput) and the failure is logged.
+ *
+ * Failure policy — degrade, never bypass:
+ * If the engine is unreachable we do NOT deliver raw text. The local
+ * TypeScript mirror applies the same three redaction categories (email, phone,
+ * info/bypass-phrases) so the anti-leakage rule still holds. The fallback is
+ * therefore *closed with respect to raw text*, but it is a WEAKER guarantee
+ * than the Rust engine: the rule sets are maintained separately and can drift,
+ * and no per-message engine verdict is recorded.
+ *
+ * `onFallback` exists so that degradation is observable rather than silent —
+ * wire it to metrics/alerting before relying on this in production.
  */
 import { censorMessage, type CensorResult } from '@partspeddle/chat/censor';
 
@@ -40,7 +48,7 @@ export class CensorClient {
 
   /**
    * Screens `text`, preferring the Rust engine and degrading to the local
-   * implementation. Never returns raw text.
+   * mirror when it is unreachable. Never returns raw text.
    */
   async censor(text: string): Promise<CensorResult> {
     try {
