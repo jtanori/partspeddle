@@ -36,7 +36,11 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # Database
-sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json", "migrate"] }
+# `rust_decimal` is not in this list by accident: `fitment.confidence` and
+# `interchange.confidence` are NUMERIC, and `models/fitment.rs` decodes them
+# into `rust_decimal::Decimal`. Without the feature sqlx has no Decode/Encode
+# impl and the workspace does not compile.
+sqlx = { version = "0.7", features = ["runtime-tokio-rustls", "postgres", "uuid", "chrono", "json", "migrate", "rust_decimal"] }
 
 # HTTP client
 reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }

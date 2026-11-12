@@ -10,8 +10,10 @@ use axum::{
     Json,
 };
 use pp_errors::AppResult;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 use crate::AppState;
 
@@ -35,26 +37,26 @@ fn default_limit() -> i64 {
 
 /// One row of the fitment search join.
 ///
-/// Column types follow the real schema (see `models/vehicle.rs`):
-/// `oem_parts.id` / `vehicles.id` / `fitment.id` are TEXT, `vehicles.year` is
-/// INTEGER, and `fitment.confidence` is DOUBLE PRECISION. Declaring them as
-/// Uuid / i16 / Decimal caused:
+/// Types follow this branch's DDL (see `models/vehicle.rs`):
+/// `oem_parts.id` / `vehicles.id` are UUID, `vehicles.year` is SMALLINT and
+/// `fitment.confidence` is NUMERIC(3,2). Decoding an INTEGER/TEXT/float8 row
+/// into these would fail with a "mismatched types" error — the schema this
+/// branch declares is the one the query must match.
 ///
-///     the trait bound `Decimal: sqlx::Decode<'_, Postgres>` is not satisfied
-///
-/// because a DOUBLE PRECISION column can never decode into `Decimal`.
+/// `NUMERIC` requires the `rust_decimal` feature on `sqlx` (see the workspace
+/// `Cargo.toml`); without it `Decimal` has no `Decode` impl.
 #[derive(Debug, Serialize, FromRow)]
 pub struct SearchResult {
-    pub part_id: String,
+    pub part_id: Uuid,
     pub part_number: String,
     pub manufacturer: Option<String>,
     pub category_name: Option<String>,
-    pub vehicle_id: String,
+    pub vehicle_id: Uuid,
     pub make: String,
     pub model: String,
-    pub year: i32,
+    pub year: i16,
     pub trim: Option<String>,
-    pub confidence: f64,
+    pub confidence: Decimal,
 }
 
 #[derive(Debug, Serialize)]

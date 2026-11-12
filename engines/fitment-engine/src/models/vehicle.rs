@@ -1,43 +1,38 @@
 use chrono::DateTime;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
+use uuid::Uuid;
 
 /// A row from the `vehicles` table.
 ///
-/// Mirrors `model Vehicle` in `packages/db/prisma/schema.prisma` and
-/// `migrations/.../add_fitment_tables`, which is authoritative:
+/// Mirrors `engines/fitment-engine/migrations/20250101000001_initial_schema.sql`,
+/// which is authoritative for this branch (and is mirrored by `model Vehicle`
+/// in `packages/db/prisma/schema.prisma`; `make schema-check` enforces that):
 ///
 /// ```sql
-/// CREATE TABLE "vehicles" (
-///     "id"         TEXT NOT NULL,          -- NOT uuid
-///     "make"       TEXT NOT NULL,
-///     "model"      TEXT NOT NULL,
-///     "year"       INTEGER NOT NULL,       -- NOT smallint
-///     "trim"       TEXT,
-///     "submodel"   TEXT,
-///     "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
+/// CREATE TABLE vehicles (
+///     id         UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+///     make       VARCHAR(50)  NOT NULL,
+///     model      VARCHAR(100) NOT NULL,
+///     year       SMALLINT     NOT NULL,      -- NOT INTEGER
+///     trim       VARCHAR(100),
+///     ...
+///     created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
+///     updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 /// );
 /// ```
 ///
-/// The previous definition declared `id: Uuid`, `year: i16`, and eight
-/// additional columns (`engine_code`, `engine_displacement`, …) that do not
-/// exist in the table. `engine_displacement: Option<Decimal>` was the direct
-/// cause of the build failure:
-///
-///     the trait bound `Decimal: sqlx::Decode<'_, Postgres>` is not satisfied
-///
-/// `SELECT *` returns TEXT for `id` and INTEGER for `year`, so decoding into
-/// `Uuid`/`i16`/`Decimal` could never succeed. SQLx 0.7 only decodes
-/// `rust_decimal::Decimal` when the `rust_decimal` feature is enabled on the
-/// `sqlx` crate — but the right fix is to match the real column types rather
-/// than enable a feature for a column that is not there.
+/// An earlier revision declared `id: String`, `year: i32` and a `submodel`
+/// column, matching main's Prisma migration instead. That cannot decode this
+/// branch's table: SQLx will not turn UUID into `String`, and `SELECT *` has no
+/// `submodel` column to read. Only the fields this service reads are declared;
+/// `FromRow` ignores the remaining result columns.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Vehicle {
-    pub id: String,
+    pub id: Uuid,
     pub make: String,
     pub model: String,
-    pub year: i32,
+    pub year: i16,
     pub trim: Option<String>,
-    pub submodel: Option<String>,
     pub created_at: DateTime<chrono::Utc>,
 }

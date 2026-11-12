@@ -7,7 +7,7 @@ use axum::{
     Json, Router,
 };
 use pp_errors::{AppError, AppResult};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use std::net::SocketAddr;
 use tower_http::trace::TraceLayer;
 

@@ -25,7 +25,7 @@ use clap::Parser;
 use csv::ReaderBuilder;
 use dotenvy::dotenv;
 use serde::Deserialize;
-use sqlx::postgres::{PgPool, PgPoolOptions};
+use sqlx::postgres::PgPoolOptions;
 use sqlx::Row;
 use uuid::Uuid;
 
