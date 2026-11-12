@@ -19,7 +19,7 @@ Peer-to-peer marketplace for used OEM auto parts, connecting Mexican junkyards w
 
 # Install prerequisites
 
-# - Node.js 20+, pnpm, Rust 1.79+, Docker
+# - Node.js 20+, pnpm, Rust 1.99+, Docker
 
 # Clone and bootstrap
 

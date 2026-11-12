@@ -140,9 +140,12 @@ describe('docker compose dependencies', () => {
 describe('cargo workspace', () => {
   const cargo = read('Cargo.toml');
 
-  it('declares the Rust 1.79 toolchain', () => {
-    expect(read('rust-toolchain.toml')).toContain('1.79');
-    expect(cargo).toContain('rust-version = "1.79"');
+  it('pins the Rust 1.99.1 toolchain across local, workspace and Docker builds', () => {
+    expect(read('rust-toolchain.toml')).toContain('channel = "1.99.1"');
+    expect(cargo).toContain('rust-version = "1.99"');
+    expect(read('infrastructure/docker/engines/Dockerfile.rust')).toContain(
+      'FROM rust:1.99.1-slim-bookworm AS planner',
+    );
   });
 
   it('registers every engine crate as a workspace member', () => {

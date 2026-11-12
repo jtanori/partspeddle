@@ -20,7 +20,7 @@ version = "0.1.0"
 edition = "2021"
 authors = ["PartsPeddle Team"]
 license = "Proprietary"
-rust-version = "1.79"
+rust-version = "1.99"
 
 [workspace.dependencies]
 # Async runtime
