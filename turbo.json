@@ -26,6 +26,11 @@
     },
     "clean": {
       "cache": false
+    },
+    "test:bdd": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "outputs": []
     }
   }
 }
