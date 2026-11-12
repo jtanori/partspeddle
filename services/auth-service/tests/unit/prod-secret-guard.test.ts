@@ -64,6 +64,16 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
    * and `packages/` left that path open.
    */
   const SOURCE_ROOTS = ['services', 'packages', 'apps'];
+
+  /**
+   * Hardcoded independently of `SOURCE_ROOTS` on purpose.
+   *
+   * A self-check that loops over the same constant the scan uses cannot notice
+   * that constant being narrowed — remove `apps` from both and it still passes.
+   * This list is the contract: if the scan is deliberately narrowed, this
+   * literal has to be changed too, in a diff a reviewer will see.
+   */
+  const EXPECTED_ROOTS = ['services', 'packages', 'apps'];
   const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.cjs'];
 
   function sourceFiles(): string[] {
@@ -125,7 +135,7 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
     // Guards the guard: if the walker silently skipped a root (or matched no
     // extensions), the assertions above would pass while checking nothing.
     const files = sourceFiles();
-    for (const root of SOURCE_ROOTS) {
+    for (const root of EXPECTED_ROOTS) {
       expect(
         files.some((f) => f.includes(`/${root}/`)),
         `no files scanned under ${root}/`,
