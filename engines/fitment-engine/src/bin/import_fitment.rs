@@ -15,7 +15,6 @@
 //!   SKIP_NHTSA           — if "1", skips NHTSA import (for testing seed only)
 
 use anyhow::Result;
-use chrono::Datelike;
 
 // Reference the crate's modules directly
 #[path = "../importers/mod.rs"]
@@ -41,15 +40,16 @@ async fn main() -> Result<()> {
         tracing::info!("⏭️  Skipping NHTSA import (SKIP_NHTSA=1)");
     } else {
         tracing::info!("🚗 Step 2/2: Importing NHTSA vehicle data...");
-        let current_year = chrono::Utc::now().year() as i16;
+        // Issue #1 baseline: makes, models and years 1990–2026. The old default
+        // started at 2000, so 1990–1999 never had any vehicles to fit against.
         let start_year: i16 = std::env::var("IMPORT_START_YEAR")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(2000);
+            .unwrap_or(1990);
         let end_year: i16 = std::env::var("IMPORT_END_YEAR")
             .ok()
             .and_then(|s| s.parse().ok())
-            .unwrap_or(current_year + 1);
+            .unwrap_or(2026);
 
         let nhtsa = NhtsaImporter::new(pool.clone());
         let stats = nhtsa.import_all(start_year, end_year).await?;

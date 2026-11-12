@@ -6,11 +6,12 @@ CREATE EXTENSION IF NOT EXISTS "pg_trgm";
 -- Vehicles
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE vehicles (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     make VARCHAR(50) NOT NULL,
     model VARCHAR(100) NOT NULL,
     year SMALLINT NOT NULL CHECK (year >= 1900 AND year <= 2100),
     trim VARCHAR(100),
+    submodel VARCHAR(50),
     engine_code VARCHAR(30),
     engine_displacement DECIMAL(3,1),
     engine_cylinders SMALLINT,
@@ -38,8 +39,9 @@ CREATE INDEX idx_vehicles_model_trgm ON vehicles USING gin (model gin_trgm_ops);
 -- Part categories (hierarchical taxonomy)
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE part_categories (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    name VARCHAR(100) NOT NULL,
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name_en VARCHAR(100) NOT NULL,
+    name_es VARCHAR(100) NOT NULL,
     parent_id UUID REFERENCES part_categories(id) ON DELETE SET NULL,
     slug VARCHAR(100) UNIQUE NOT NULL,
     system VARCHAR(50),
@@ -55,7 +57,7 @@ CREATE INDEX idx_categories_aliases ON part_categories USING gin (aliases);
 -- OEM Parts
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE oem_parts (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     part_number VARCHAR(50) NOT NULL UNIQUE,
     part_number_normalized VARCHAR(50) NOT NULL,
     manufacturer VARCHAR(50),
@@ -79,7 +81,7 @@ CREATE INDEX idx_oem_parts_specs ON oem_parts USING gin (specifications);
 -- Fitment (Part ↔ Vehicle)
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE fitment (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     oem_part_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
     vehicle_id UUID NOT NULL REFERENCES vehicles(id) ON DELETE CASCADE,
     position VARCHAR(30),
@@ -102,7 +104,7 @@ CREATE INDEX idx_fitment_confidence ON fitment(confidence DESC);
 -- Interchange (Part A ↔ Part B)
 -- ─────────────────────────────────────────────────────────
 CREATE TABLE interchange (
-    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     part_a_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
     part_b_id UUID NOT NULL REFERENCES oem_parts(id) ON DELETE CASCADE,
     interchange_type VARCHAR(20) NOT NULL CHECK (interchange_type IN ('exact', 'compatible', 'superseded')),
