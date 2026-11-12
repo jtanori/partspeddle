@@ -22,11 +22,10 @@ use uuid::Uuid;
 /// );
 /// ```
 ///
-/// An earlier revision declared `id: String`, `year: i32` and a `submodel`
-/// column, matching main's Prisma migration instead. That cannot decode this
-/// branch's table: SQLx will not turn UUID into `String`, and `SELECT *` has no
-/// `submodel` column to read. Only the fields this service reads are declared;
-/// `FromRow` ignores the remaining result columns.
+/// An earlier revision declared `id: String` and `year: i32`, matching main's
+/// Prisma migration instead. That cannot decode this branch's table: SQLx will
+/// not turn UUID into `String`. `submodel` is part of the vPIC taxonomy (issue
+/// #1) and is declared here; `FromRow` ignores any remaining result columns.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct Vehicle {
     pub id: Uuid,
@@ -34,5 +33,6 @@ pub struct Vehicle {
     pub model: String,
     pub year: i16,
     pub trim: Option<String>,
+    pub submodel: Option<String>,
     pub created_at: DateTime<chrono::Utc>,
 }

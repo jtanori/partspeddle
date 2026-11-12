@@ -47,7 +47,9 @@ const SCALAR_TYPE = /^(String|Int|Boolean|DateTime|Decimal|Json|Float|Bytes|BigI
 /** Columns the DDL declares, keyed by table. */
 function parseDdl(sql) {
   const tables = new Map();
-  const createTable = /CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g;
+  // `IF NOT EXISTS` is optional: the migration is idempotent so it can run
+  // against a schema `prisma migrate dev` already created.
+  const createTable = /CREATE TABLE (?:IF NOT EXISTS )?(\w+) \(([\s\S]*?)\n\);/g;
 
   for (const match of sql.matchAll(createTable)) {
     const [, table, body] = match;

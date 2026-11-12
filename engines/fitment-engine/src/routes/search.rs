@@ -51,6 +51,7 @@ pub struct SearchResult {
     pub part_number: String,
     pub manufacturer: Option<String>,
     pub category_name: Option<String>,
+    pub category_name_es: Option<String>,
     pub vehicle_id: Uuid,
     pub make: String,
     pub model: String,
@@ -77,7 +78,8 @@ pub async fn search(
             op.id as part_id,
             op.part_number,
             op.manufacturer,
-            pc.name as category_name,
+            pc.name_en as category_name,
+            pc.name_es as category_name_es,
             v.id as vehicle_id,
             v.make,
             v.model,
@@ -89,11 +91,24 @@ pub async fn search(
         INNER JOIN vehicles v ON f.vehicle_id = v.id
         LEFT JOIN part_categories pc ON op.category_id = pc.id
         WHERE
-            ($1::text IS NULL OR pc.slug = $1 OR $1 = ANY(pc.aliases))
+            -- Bilingual: a category may be addressed by slug, by an English
+            -- alias, or by either language label. Matching only slug/aliases
+            -- meant ?category=Frenos returned 0 rows even though the row exists.
+            ($1::text IS NULL
+                OR pc.slug = $1
+                OR $1 = ANY(pc.aliases)
+                OR pc.name_en ILIKE $1
+                OR pc.name_es ILIKE $1)
             AND ($2::text IS NULL OR v.make ILIKE $2)
             AND ($3::text IS NULL OR v.model ILIKE $3)
             AND ($4::int4 IS NULL OR v.year = $4)
             AND ($5::text IS NULL OR v.trim ILIKE $5)
+            -- `q` was accepted and echoed back but never reached the SQL.
+            AND ($7::text IS NULL
+                OR op.part_number ILIKE '%' || $7 || '%'
+                OR op.description ILIKE '%' || $7 || '%'
+                OR pc.name_en ILIKE '%' || $7 || '%'
+                OR pc.name_es ILIKE '%' || $7 || '%')
         ORDER BY f.confidence DESC, v.year DESC
         LIMIT $6
         "#,
@@ -104,6 +119,7 @@ pub async fn search(
     .bind(query.year)
     .bind(query.trim.as_deref())
     .bind(query.limit)
+    .bind(query.q.as_deref().map(str::trim).filter(|q| !q.is_empty()))
     .fetch_all(&state.pool)
     .await?;
 

@@ -97,3 +97,72 @@ describe('schema contract for the service routes', () => {
     expect(values).toContain('PENDING_PAYMENT');
   });
 });
+
+describe('issue #1 — core vehicle & part taxonomy', () => {
+  it('models an explicitly bilingual category label', () => {
+    const category = fieldsOf('PartCategory');
+
+    // Issue #1 replaces the single `name` with explicit EN/ES columns so a
+    // category can never be seeded half-translated.
+    expect(category.has('nameEn')).toBe(true);
+    expect(category.has('nameEs')).toBe(true);
+    expect(category.has('name')).toBe(false);
+  });
+
+  it('stores the vPIC submodel on vehicles', () => {
+    expect(fieldsOf('Vehicle').has('submodel')).toBe(true);
+  });
+
+  it('lets the database generate fitment UUIDs', () => {
+    // `@default(uuid())` is client-side only: a table created from it has no DB
+    // default, so the Rust seeders' INSERTs (which omit `id`) fail with a NOT
+    // NULL violation. These tables must use a dbgenerated default.
+    for (const model of ['Vehicle', 'PartCategory', 'OemPart', 'Fitment']) {
+      const id = fieldsOf(model).get('id') ?? '';
+      expect(id, `${model}.id`).toBe('String');
+      const block = schema.match(new RegExp(`\\nmodel ${model} \\{\\n([\\s\\S]*?)\\n\\}`))![1];
+      const idLine = block.split('\n').find((l) => l.trim().startsWith('id '))!;
+      expect(idLine, `${model}.id default`).toContain('dbgenerated');
+    }
+  });
+});
+
+describe('issue #1 — migration is safe on a Prisma-created database', () => {
+  const sql = readFileSync(
+    resolve(repoRoot, 'engines/fitment-engine/migrations/20250101000001_initial_schema.sql'),
+    'utf8',
+  );
+
+  it('never creates a table without IF NOT EXISTS', () => {
+    // `make setup` runs `prisma migrate dev` first, which already creates all
+    // six tables. SQLx then runs this migration on boot; an unguarded
+    // CREATE TABLE aborted startup with 'relation "vehicles" already exists'.
+    const unguarded = sql
+      .split('\n')
+      .filter((line) => /^CREATE TABLE (?!IF NOT EXISTS)/.test(line));
+    expect(unguarded).toEqual([]);
+  });
+
+  it('never creates an index without IF NOT EXISTS', () => {
+    const unguarded = sql
+      .split('\n')
+      .filter((line) => /^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)/.test(line));
+    expect(unguarded).toEqual([]);
+  });
+
+  it('drops each trigger before recreating it', () => {
+    const triggers = sql.match(/^CREATE TRIGGER (\w+)/gm) ?? [];
+    expect(triggers.length).toBeGreaterThan(0);
+    for (const line of triggers) {
+      const name = line.replace('CREATE TRIGGER ', '');
+      expect(sql).toContain(`DROP TRIGGER IF EXISTS ${name}`);
+    }
+  });
+
+  it('declares the partial unique index the NHTSA upsert depends on', () => {
+    // Prisma cannot express a partial index, so the ON CONFLICT clause in
+    // nhtsa.rs fails without this.
+    expect(sql).toContain('uq_vehicles_ymm_no_variant');
+    expect(sql).toMatch(/WHERE trim IS NULL AND engine_code IS NULL/);
+  });
+});
