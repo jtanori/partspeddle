@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 
 /**
  * Issue #2, Feature List item 3 and Constraint:
@@ -76,6 +76,18 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
   const EXPECTED_ROOTS = ['services', 'packages', 'apps'];
   const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.cjs'];
 
+  /**
+   * Top-level directory of `file` relative to `base`.
+   *
+   * Compares path *segments*, not substrings. `file.includes('/apps/')` is true
+   * for every file when the checkout itself lives under a directory called
+   * `apps` (e.g. `/tmp/apps/partspeddle/...`), so a substring test would report
+   * `apps/` as scanned without ever walking it.
+   */
+  function rootOf(file: string, base: string = REPO_ROOT): string {
+    return relative(base, file).split(sep)[0];
+  }
+
   function sourceFiles(): string[] {
     const roots = SOURCE_ROOTS.map((d) => join(REPO_ROOT, d));
     const found: string[] = [];
@@ -137,10 +149,22 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
     const files = sourceFiles();
     for (const root of EXPECTED_ROOTS) {
       expect(
-        files.some((f) => f.includes(`/${root}/`)),
+        files.some((f) => rootOf(f) === root),
         `no files scanned under ${root}/`,
       ).toBe(true);
     }
+  });
+
+  it('identifies a root by path segment, not by substring', () => {
+    // Regression for the path-fragile version: if the checkout lives under a
+    // directory named `apps`, every absolute path contains `/apps/`.
+    const base = '/tmp/apps/pr17c';
+    expect(rootOf(`${base}/services/user-service/src/x.ts`, base)).toBe('services');
+    expect(rootOf(`${base}/apps/web/src/x.ts`, base)).toBe('apps');
+    // The old substring test would have claimed this file lives under apps/.
+    expect(`${base}/services/user-service/src/x.ts`.includes('/apps/')).toBe(true);
+    // And the segment-aware version correctly says it does not.
+    expect(rootOf(`${base}/services/user-service/src/x.ts`, base)).toBe('services');
   });
 
   it('keeps the development secret literal in exactly one place', () => {
