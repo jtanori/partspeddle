@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   serializerCompiler,
@@ -85,6 +85,13 @@ afterAll(async () => {
   await app.close();
 });
 
+beforeEach(() => {
+  // Without this, `.at(-1)` can read the previous test's payload, so a request
+  // that creates nothing still satisfies the assertion.
+  createArgs.address.length = 0;
+  createArgs.savedVehicle.length = 0;
+});
+
 describe('user-service auth', () => {
   it('rejects requests without a bearer token', async () => {
     const res = await app.inject({ method: 'POST', url: '/api/v1/addresses', payload: {} });
@@ -149,27 +156,40 @@ describe('POST /api/v1/addresses', () => {
   });
 
   it('persists userId from the token on create (Issue #2)', async () => {
-    await app.inject({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/v1/addresses',
       headers: { authorization: `Bearer ${token}` },
       payload: validAddress,
     });
 
-    const data = createArgs.address.at(-1)!;
+    // Status + call count first: without them the payload assertion can read a
+    // stale entry and pass even when this request wrote nothing.
+    expect(res.statusCode).toBe(201);
+    expect(createArgs.address).toHaveLength(1);
+
+    const data = createArgs.address[0];
     expect(data.userId).toBe('user-1');
     expect(data.buyerProfileId).toBe('profile-1');
   });
 
-  it('takes userId from the token, not the request body', async () => {
-    await app.inject({
+  it('discards a client-supplied userId and uses the token subject', async () => {
+    const res = await app.inject({
       method: 'POST',
       url: '/api/v1/addresses',
       headers: { authorization: `Bearer ${token}` },
       payload: { ...validAddress, userId: 'attacker-user' },
     });
 
-    expect(createArgs.address.at(-1)!.userId).toBe('user-1');
+    expect(res.statusCode).toBe(201);
+    expect(createArgs.address).toHaveLength(1);
+
+    // `AddressSchema` strips unknown keys, so `userId` never reaches the
+    // handler; the route then sets it from the verified token. Either layer
+    // alone would satisfy the caller, so assert the persisted value.
+    const data = createArgs.address[0];
+    expect(data.userId).toBe('user-1');
+    expect(data.userId).not.toBe('attacker-user');
   });
 });
 
@@ -210,14 +230,17 @@ describe('POST /api/v1/saved-vehicles', () => {
   });
 
   it('persists userId from the token on create (Issue #2)', async () => {
-    await app.inject({
+    const res = await app.inject({
       method: 'POST',
       url: '/api/v1/saved-vehicles',
       headers: { authorization: `Bearer ${token}` },
       payload: { label: 'My truck', make: 'Toyota', model: 'Tacoma', year: 2019 },
     });
 
-    const data = createArgs.savedVehicle.at(-1)!;
+    expect(res.statusCode).toBe(201);
+    expect(createArgs.savedVehicle).toHaveLength(1);
+
+    const data = createArgs.savedVehicle[0];
     expect(data.userId).toBe('user-1');
     expect(data.buyerProfileId).toBe('profile-1');
   });

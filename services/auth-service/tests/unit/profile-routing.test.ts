@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import Fastify, { type FastifyInstance } from 'fastify';
 import {
   serializerCompiler,
@@ -144,5 +144,3 @@ describe('PATCH /api/v1/profile/buyer — preferredLang routing (Issue #2)', () 
     expect(calls).toHaveLength(0);
   });
 });
-
-vi.setConfig({ testTimeout: 15000 });

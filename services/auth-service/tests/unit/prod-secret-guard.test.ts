@@ -55,9 +55,19 @@ describe('production secret guard — boot behaviour (Issue #2)', () => {
 });
 
 describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () => {
-  /** Every `*.ts` under the given roots, excluding tests and build output. */
+  /**
+   * Every TS/JS source file under the application roots, excluding tests,
+   * declarations and build output.
+   *
+   * `apps/` is included deliberately: a fallback introduced in the gateway or
+   * the Next.js app would leak the same secret, and scanning only `services/`
+   * and `packages/` left that path open.
+   */
+  const SOURCE_ROOTS = ['services', 'packages', 'apps'];
+  const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.mjs', '.cjs'];
+
   function sourceFiles(): string[] {
-    const roots = ['services', 'packages'].map((d) => join(REPO_ROOT, d));
+    const roots = SOURCE_ROOTS.map((d) => join(REPO_ROOT, d));
     const found: string[] = [];
 
     const walk = (dir: string) => {
@@ -72,7 +82,12 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
         const full = join(dir, entry);
         if (statSync(full).isDirectory()) {
           walk(full);
-        } else if (entry.endsWith('.ts') && !entry.includes('.test.')) {
+        } else if (
+          SOURCE_EXTENSIONS.some((ext) => entry.endsWith(ext)) &&
+          !entry.includes('.test.') &&
+          !entry.includes('.spec.') &&
+          !entry.endsWith('.d.ts')
+        ) {
           found.push(full);
         }
       }
@@ -92,14 +107,30 @@ describe('no hardcoded secret fallbacks survive in service code (Issue #2)', () 
   it('never reads a secret with an inline fallback', () => {
     // `process.env.JWT_SECRET ?? '…'` at a call site bypasses resolveSecret()
     // entirely, which is exactly how the production leak was introduced.
+    // Matches both `process.env.JWT_SECRET ??` and `process.env['JWT_SECRET'] ??`:
+    // bracket notation is the same leak with a different shape.
+    const INLINE_FALLBACK =
+      /process\.env(?:\.(?:JWT_SECRET|COOKIE_SECRET)|\[\s*['"](?:JWT_SECRET|COOKIE_SECRET)['"]\s*\])\s*(?:\?\?|\|\|)/;
+
     const offenders: string[] = [];
     for (const file of sourceFiles()) {
-      const src = code(file);
-      if (/process\.env\.(JWT_SECRET|COOKIE_SECRET)\s*(\?\?|\|\|)/.test(src)) {
+      if (INLINE_FALLBACK.test(code(file))) {
         offenders.push(file.replace(`${REPO_ROOT}/`, ''));
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('actually scans every application root', () => {
+    // Guards the guard: if the walker silently skipped a root (or matched no
+    // extensions), the assertions above would pass while checking nothing.
+    const files = sourceFiles();
+    for (const root of SOURCE_ROOTS) {
+      expect(
+        files.some((f) => f.includes(`/${root}/`)),
+        `no files scanned under ${root}/`,
+      ).toBe(true);
+    }
   });
 
   it('keeps the development secret literal in exactly one place', () => {
