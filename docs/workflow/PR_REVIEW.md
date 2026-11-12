@@ -73,3 +73,9 @@ Comment with actual results.
 ## Advisory Mode
 
 Workflow Guard warnings do not block merge. However, reviewers should treat repeated missing evidence as a quality signal.
+
+## Review round limit
+
+A third request-for-changes stops the review. Fill in
+`docs/workflow/RETROSPECTIVE_TEMPLATE.md` instead of starting a fourth round, and
+use its findings to change the issue template or a gate.

@@ -156,3 +156,10 @@ A PR must not close many issues with a single `Closes #1, #2, ...` list unless i
 - explicit note that all issues were independently verified.
 
 This prevents marking large backlogs "done" while core paths remain stubbed.
+
+## Machine-readable definition of done
+
+Each issue carries a `<!-- verify -->` block naming the branch and the exact
+commands that must pass. `scripts/verify-issue.sh <issue>` reads it, switches or
+fast-forwards the branch, runs the standard gates, then runs those commands.
+A missing block is a failure, not a skip.

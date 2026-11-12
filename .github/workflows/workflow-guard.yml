@@ -24,8 +24,16 @@ jobs:
         run: |
           echo "::notice::Workflow Guard is advisory. Warnings do not block merge."
 
-          if ! printf '%s' "$PR_BODY" | grep -qE '(Closes|Fixes|Resolves) #[0-9]+'; then
-            echo "::warning::PR body should contain 'Closes #<issue>', 'Fixes #<issue>', or 'Resolves #<issue>'."
+          # Either close something, or say explicitly that you are not. A PR that
+          # silently closes nothing used to read as a failure; a PR that silently
+          # closes something used to read as a success. Both were unverified.
+          has_close="$(printf '%s' "$PR_BODY" | grep -cE '(Closes|Fixes|Resolves) #[0-9]+' || true)"
+          has_noclose="$(printf '%s' "$PR_BODY" | grep -ciE 'closing decision:.*(does-not-close|no-close|deliberately)' || true)"
+          if [ "${has_close:-0}" -eq 0 ] && [ "${has_noclose:-0}" -eq 0 ]; then
+            echo "::warning::PR body declares neither a closing keyword nor a 'does-not-close' decision."
+          fi
+          if [ "${has_close:-0}" -gt 0 ] && [ "${has_noclose:-0}" -gt 0 ]; then
+            echo "::warning::PR body both closes issues and says it does not. Resolve the contradiction."
           fi
 
           if ! printf '%s' "$PR_BODY" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
@@ -46,6 +54,18 @@ jobs:
 
           if ! printf '%s' "$PR_BODY" | grep -qF '## 🚫 Anti-Scope Compliance'; then
             echo "::warning::PR body is missing Anti-Scope Compliance."
+          fi
+
+          # Every evidence block must be labelled. Unlabelled evidence reads as
+          # executed even when it was derived from reading code.
+          for label in 'EXECUTED' 'DERIVED' 'NOT RUN'; do
+            if ! printf '%s' "$PR_BODY" | grep -qF "$label"; then
+              echo "::warning::Evidence provenance: no '$label' label found. See the provenance table in the PR template."
+            fi
+          done
+
+          if ! printf '%s' "$PR_BODY" | grep -qiE 'negative control|revert ->'; then
+            echo "::warning::No negative control shown. A test never observed failing is not evidence."
           fi
 
           issue_count="$(printf '%s' "$PR_BODY" | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
@@ -88,6 +108,19 @@ jobs:
               missing=1
             fi
           done
+
+          if ! printf '%s' "$ISSUE_BODY" | grep -qiE 'issue type'; then
+            echo "::warning::Issue has no declared type (feature / verification / retro)."
+          fi
+
+          if ! printf '%s' "$ISSUE_BODY" | grep -qiE 'falsifiability|proven wrong'; then
+            echo "::warning::Issue states no falsifiability: what observation would prove it wrong?"
+          fi
+
+          # Machine-readable definition of done, consumed by scripts/verify-issue.sh.
+          if ! printf '%s' "$ISSUE_BODY" | grep -qF '<!-- verify'; then
+            echo "::warning::Issue has no '<!-- verify ... -->' block; verify-issue.sh cannot check it."
+          fi
 
           if [ "$missing" -ne 0 ]; then
             echo "::warning::Consider adding blocked:spec or spec:lightweight with an explanation. Human override is allowed."

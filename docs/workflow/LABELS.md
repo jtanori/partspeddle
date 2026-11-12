@@ -1,60 +1,40 @@
-# Governance Labels
+# 🏷 Labels
 
-These labels support the advisory workflow. They are not hard CI blockers.
+**Last reconciled:** 2026-11-12, against `gh label list --limit 100`.
 
-## Status Labels
+The previous version of this document named labels that do not exist. An agent
+following it would attach a label, get a failure, and either stop or invent a
+workaround. Both are worse than the label not being documented at all.
 
-- `status:spec`
-- `status:ready`
-- `status:in-progress`
-- `status:in-review`
-- `status:merged`
-- `status:verified`
+## 1. Labels that exist
 
-## Blockers
+| Label                                                                                                                                     | Use                                 |
+| ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `type:bug` `type:feature` `type:security`                                                                                                 | What kind of change the issue needs |
+| `tech:ts` `tech:rust` `tech:nextjs`                                                                                                       | Surface the work touches            |
+| `domain:fitment` `domain:logistics` `domain:payments` `domain:chat`                                                                       | Product area                        |
+| `P0-critical` `P1-high` `P2-medium`                                                                                                       | Priority                            |
+| `governance`                                                                                                                              | Process, templates, workflow        |
+| `documentation`                                                                                                                           | Docs only                           |
+| `status:ready`                                                                                                                            | Spec complete; may be picked up     |
+| `enhancement` `bug` `documentation` `question` `help wanted` `good first issue` `duplicate` `invalid` `wontfix` `accessibility` `amended` | GitHub defaults, inherited          |
 
-- `blocked:spec`
-- `blocked:deps`
-- `needs:context`
-- `needs:evidence`
+## 2. Labels this repo references but has not created
 
-## Drift / Amendments
+Remove a row by creating the label, or by deleting the reference in the docs.
+Do not leave a third state.
 
-- `drift:trivial`
-- `drift:moderate`
-- `drift:severe`
-- `amended`
-- `spec:lightweight`
+| Referenced in                    | Label                          | Create with                                                                                                                                                                    |
+| -------------------------------- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `feature.yml` default, lifecycle | `status:spec`                  | `gh label create status:spec --color FBCA04 --description "Spec in progress"`                                                                                                  |
+| lifecycle                        | `status:in-progress`           | `gh label create status:in-progress --color 0E8A16 --description "Actively being worked"`                                                                                      |
+| lifecycle                        | `blocked:deps`                 | `gh label create blocked:deps --color B60205 --description "Waiting on an unmerged dependency"`                                                                                |
+| lifecycle                        | `needs:evidence`               | `gh label create needs:evidence --color D93F0B --description "DoD claims lack EXECUTED evidence"`                                                                              |
+| lifecycle                        | `spec:lightweight`             | `gh label create spec:lightweight --color C5DEF5 --description "Deliberately minimal spec"`                                                                                    |
+| issue #1                         | `domain:auth`                  | `gh label create domain:auth --color 1D76DB --description "Auth service"`                                                                                                      |
+| PR review                        | `drift:trivial` `drift:severe` | `gh label create drift:trivial --color EDEDED --description "Plan drift, no risk"` / `gh label create drift:severe --color B60205 --description "Plan drift, needs re-review"` |
 
-## Existing Domain Labels
+## 3. Rule
 
-Keep existing labels such as:
-
-- `P0-critical`
-- `P1-high`
-- `tech:rust`
-- `tech:ts`
-- `tech:nextjs`
-- `domain:*`
-
-## Optional GitHub CLI Bootstrap
-
-Run manually if desired:
-
-```bash
-gh label create "status:spec" --color "d4c5f9" --description "Issue is being specified" --force
-gh label create "status:ready" --color "0e8a16" --description "Issue passed readiness gate" --force
-gh label create "status:in-progress" --color "fbca04" --description "Work is active" --force
-gh label create "status:in-review" --color "1d76db" --description "PR is open" --force
-gh label create "status:merged" --color "5319e7" --description "PR merged" --force
-gh label create "status:verified" --color "2e7d32" --description "Verified after merge/staging" --force
-gh label create "blocked:spec" --color "b60205" --description "Issue lacks required context" --force
-gh label create "blocked:deps" --color "b60205" --description "Dependencies are not complete" --force
-gh label create "needs:context" --color "e99695" --description "More issue context needed" --force
-gh label create "needs:evidence" --color "e99695" --description "PR or issue lacks proof" --force
-gh label create "drift:trivial" --color "c5def5" --description "Minor plan drift" --force
-gh label create "drift:moderate" --color "fef2c0" --description "Moderate plan drift" --force
-gh label create "drift:severe" --color "d93f0b" --description "Severe architecture/scope/security drift" --force
-gh label create "amended" --color "bfd4f2" --description "Issue amended after discovery" --force
-gh label create "spec:lightweight" --color "ededed" --description "Intentional lightweight issue" --force
-```
+`docs/workflow/*` may only reference labels listed in §1 or §2. Adding a label to
+a document without adding it here is how the gap above happened.
