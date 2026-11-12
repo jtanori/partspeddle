@@ -41,7 +41,7 @@ Keep existing labels such as:
 
 Run manually if desired:
 
-~~~bash
+```bash
 gh label create "status:spec" --color "d4c5f9" --description "Issue is being specified" --force
 gh label create "status:ready" --color "0e8a16" --description "Issue passed readiness gate" --force
 gh label create "status:in-progress" --color "fbca04" --description "Work is active" --force
@@ -57,4 +57,4 @@ gh label create "drift:moderate" --color "fef2c0" --description "Moderate plan d
 gh label create "drift:severe" --color "d93f0b" --description "Severe architecture/scope/security drift" --force
 gh label create "amended" --color "bfd4f2" --description "Issue amended after discovery" --force
 gh label create "spec:lightweight" --color "ededed" --description "Intentional lightweight issue" --force
-~~~
+```

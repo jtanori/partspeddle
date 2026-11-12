@@ -36,12 +36,12 @@ Qualitative:
 
 Use a text graph. Example:
 
-~~~text
+```text
 #1 infra
  ├─> #3 NHTSA ingestion ─┐
  └─> #4 listing schema ───┼─> #6 CSV import ─> #7 search
                           └─> #8 payments
-~~~
+```
 
 ## Required Requisites
 
@@ -71,11 +71,11 @@ Every issue in this milestone must have:
 
 ## Risks
 
-| Risk | Likelihood | Impact | Mitigation |
-|---|---|---|---|
-| NHTSA rate limits | Medium | High | Cache responses; backoff; retry idempotently |
-| Prisma/SQLx schema drift | High | High | CI schema validation; generated clients; migration review |
-| Agent ships helpers only | Medium | High | PR Pass 2 end-to-end wiring check |
+| Risk                     | Likelihood | Impact | Mitigation                                                |
+| ------------------------ | ---------- | ------ | --------------------------------------------------------- |
+| NHTSA rate limits        | Medium     | High   | Cache responses; backoff; retry idempotently              |
+| Prisma/SQLx schema drift | High       | High   | CI schema validation; generated clients; migration review |
+| Agent ships helpers only | Medium     | High   | PR Pass 2 end-to-end wiring check                         |
 
 ## Exit Criteria
 

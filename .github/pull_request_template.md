@@ -30,13 +30,13 @@ Copy the issue's DoD checklist here and tick each item with evidence.
 
 Paste actual command output. Do not write only "tests pass".
 
-~~~bash
+```bash
 make setup
 make test
 cargo check --workspace
 pnpm typecheck
 pnpm lint
-~~~
+```
 
 ## 🖥 Manual Verification
 

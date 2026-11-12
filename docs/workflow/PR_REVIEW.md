@@ -60,11 +60,11 @@ Check:
 
 Reviewer should pull the branch and run:
 
-~~~bash
+```bash
 make setup
 make dev
 make test
-~~~
+```
 
 Then execute the issue's manual verification steps.
 

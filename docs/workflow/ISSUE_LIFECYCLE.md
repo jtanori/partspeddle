@@ -72,11 +72,11 @@ Compare the independent plan to the issue's Planned Changes.
 
 Classify drift:
 
-| Drift | Examples | Action |
-|---|---|---|
-| Trivial | filename, helper naming, local refactor | proceed, note in PR |
-| Moderate | extra migration, service boundary clarification | proceed only with explicit comment |
-| Severe | architecture change, security rule change, replacing Rust with TS, skipping runtime wiring | stop and discuss |
+| Drift    | Examples                                                                                   | Action                             |
+| -------- | ------------------------------------------------------------------------------------------ | ---------------------------------- |
+| Trivial  | filename, helper naming, local refactor                                                    | proceed, note in PR                |
+| Moderate | extra migration, service boundary clarification                                            | proceed only with explicit comment |
+| Severe   | architecture change, security rule change, replacing Rust with TS, skipping runtime wiring | stop and discuss                   |
 
 ### Step 5 — Execute If Aligned
 

@@ -1,7 +1,7 @@
 name: 🏗 Feature / Story
 description: A unit of shippable product work with a full, agent-readable specification.
-title: "[SCOPE] <short, imperative title>"
-labels: ["needs-triage", "status:spec"]
+title: '[SCOPE] <short, imperative title>'
+labels: ['needs-triage', 'status:spec']
 body:
   - type: markdown
     attributes:
@@ -19,7 +19,7 @@ body:
     attributes:
       label: Milestone / Sprint
       description: Which milestone does this issue belong to?
-      placeholder: "Sprint 2 — Fitment & Catalog"
+      placeholder: 'Sprint 2 — Fitment & Catalog'
     validations:
       required: true
 
