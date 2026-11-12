@@ -4,7 +4,7 @@
   "private": true,
   "main": "./src/index.ts",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --import @partspeddle/config/load-env src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "lint": "eslint src",

@@ -67,7 +67,11 @@ services:
       - '9000:4566'
     environment:
       - SERVICES=s3
-      - AWS_DEFAULT_REGION=us-west-2
+      - AWS_DEFAULT_REGION=us-east-1
+      # LocalStack >= 2.0 only writes to /var/lib/localstack when this is set;
+      # without it the s3_data volume is mounted but never used, so uploaded
+      # images disappear on every restart.
+      - PERSISTENCE=1
     volumes:
       - s3_data:/var/lib/localstack
     healthcheck:

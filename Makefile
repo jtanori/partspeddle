@@ -1,10 +1,19 @@
 # --- PartsPeddle Master Control ---
 #
 # `-include` (not `include`): a fresh checkout has no .env yet, and a hard
-# include makes make abort with "No such file or directory" before `setup`
-# ever runs. Setup generates .env from .env.example on first use.
+# include makes make abort with "No such file or directory" before `setup` ever
+# runs. Setup generates .env from .env.example on first use.
+#
+# NOTE: on the very first run `.env` does not exist yet, so this include is a
+# no-op and the variables below stay EMPTY for that whole invocation. Recipes
+# must therefore load .env themselves (see LOAD_ENV) rather than rely on it.
 -include .env
 export
+
+# Source .env at recipe time, so a .env created *during* this run is still
+# picked up. Without this, a fresh `make setup` runs `prisma generate` with an
+# empty DATABASE_URL and dies with "Environment variable not found".
+LOAD_ENV = set -a; [ -f .env ] && . ./.env; set +a
 
 # Local backing services `make setup` boots (matches docker-compose.yml).
 DEPENDENCY_SERVICES := postgres redis typesense s3
@@ -17,7 +26,7 @@ help:
 	@echo "  make setup     install JS deps, generate Prisma client, boot docker deps"
 	@echo "  make dev       run every app/service/engine with turbo"
 	@echo "  make test      run turbo tests + cargo tests"
-	@echo "  make deps-up   boot postgres/redis/typesense/minio and wait for health"
+	@echo "  make deps-up   boot postgres/redis/typesense/s3 and wait for health"
 	@echo "  make deps-down stop the docker dependency stack"
 
 # ─── Bootstrap ────────────────────────────────────────
@@ -25,8 +34,9 @@ env:
 	@test -f .env || (cp .env.example .env && echo "✨ Created .env from .env.example")
 
 deps-up: env
-	docker compose up -d $(DEPENDENCY_SERVICES)
-	docker compose up -d --wait postgres redis
+	@# --wait implies -d, so a single call is enough. Waiting on a subset
+	@# would let `setup` proceed while typesense/s3 were still starting.
+	docker compose up -d --wait $(DEPENDENCY_SERVICES)
 
 deps-down:
 	docker compose down
@@ -34,8 +44,8 @@ deps-down:
 setup: env deps-up
 	corepack enable
 	pnpm install
-	cd packages/db && pnpm prisma generate
-	cd packages/db && pnpm prisma migrate dev --name init --skip-seed
+	@$(LOAD_ENV); cd packages/db && pnpm prisma generate
+	@$(LOAD_ENV); cd packages/db && pnpm prisma migrate dev --name init --skip-seed
 	@echo "✅ Setup complete — run 'make dev' to start the stack"
 	@echo "   Fitment + search data are optional; see 'make fitment-import'."
 

@@ -180,6 +180,9 @@ importers:
       typescript:
         specifier: ^5.4.0
         version: 5.9.3
+      vitest:
+        specifier: ^1.6.0
+        version: 1.6.1(@types/node@20.19.43)
 
   packages/db:
     dependencies:
@@ -322,6 +325,9 @@ importers:
       '@partspeddle/chat':
         specifier: workspace:*
         version: link:../../packages/chat
+      '@partspeddle/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -359,6 +365,9 @@ importers:
 
   services/dispute-service:
     dependencies:
+      '@partspeddle/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -399,6 +408,9 @@ importers:
       '@partspeddle/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
+      '@partspeddle/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -430,6 +442,9 @@ importers:
 
   services/order-service:
     dependencies:
+      '@partspeddle/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -458,6 +473,9 @@ importers:
 
   services/payment-service:
     dependencies:
+      '@partspeddle/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@partspeddle/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -6545,7 +6563,7 @@ snapshots:
       eslint: 8.57.1
       eslint-import-resolver-node: 0.3.10
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1)
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1)
       eslint-plugin-jsx-a11y: 6.10.2(eslint@8.57.1)
       eslint-plugin-react: 7.37.5(eslint@8.57.1)
       eslint-plugin-react-hooks: 5.0.0-canary-7118f5dd7-20230705(eslint@8.57.1)
@@ -6575,7 +6593,7 @@ snapshots:
       tinyglobby: 0.2.17
       unrs-resolver: 1.13.0
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -6590,7 +6608,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1):
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.2.0

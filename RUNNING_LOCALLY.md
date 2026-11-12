@@ -51,7 +51,7 @@ make setup
 This runs, in order:
 
 1. `cp .env.example .env` (only if `.env` is missing — it is gitignored)
-2. `docker compose up -d --wait postgres redis typesense minio`
+2. `docker compose up -d --wait postgres redis typesense s3`
 3. `corepack enable && pnpm install`
 4. `pnpm prisma generate`
 5. `pnpm prisma migrate dev --name init --skip-seed`
@@ -139,6 +139,10 @@ lets you point at a local mirror.
 
 **Typesense won't start** — it needs `TYPESENSE_API_KEY`, which `.env.example`
 sets to `xyz-change-me`. That is fine locally.
+
+**`prisma` says "Environment variable not found: DATABASE_URL"** — the Makefile
+now sources `.env` inside the recipe (a first run creates `.env` _after_ make has
+already parsed it). If you see this on an older commit, pull again.
 
 ---
 
