@@ -1,7 +1,7 @@
 /**
  * Pure message-handling core for the chat service (Issue #9).
  *
- * Separated from `main.ts` so the delivery rules are testable without binding
+ * Separated from `index.ts` so the delivery rules are testable without binding
  * a socket server.
  */
 import type { CensorClient } from './censor-client';

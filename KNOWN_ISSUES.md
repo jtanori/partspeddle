@@ -28,6 +28,15 @@ without a database.
 | Five services had no `src/index.ts` though `dev`/`main` pointed at it              | shared `buildServiceApp` + per-service entry points          |
 | Routes read `user.id` (undefined — JWT has `sub`) → unfiltered cross-tenant query  | `request.userId` + fail-closed 401 guards                    |
 | `loadEnv()` validated but was never called                                         | called in each service's `main()`                            |
+| `chat-service` `dev` pointed at `src/index.ts`; only `main.ts` existed             | renamed to `index.ts`                                        |
+| Whole `/payments` prefix behind JWT → border scanner got 401, escrow unreleasable  | scanner scope mounted without the JWT guard                  |
+| `Order` had no `seller`/`listing` relations, but payouts/history `include` them    | relations added + back-relations                             |
+| `SellerProfile.platformFeePercent` did not exist, but checkout reads it            | added (nullable, falls back to 12%)                          |
+| `preferredLang` is a `User` column but was written to `BuyerProfile`               | route splits the body across both models                     |
+| `Address`/`SavedVehicle` `.create` omitted required `userId`                       | taken from the token                                         |
+| `sqlx` lacked the `rust_decimal` feature → `Decimal: Decode` unsatisfied           | feature enabled (confidence is NUMERIC)                      |
+| `Vehicle`/`SearchResult` were typed for main's TEXT/INTEGER schema                 | retyped to this branch's UUID/SMALLINT/NUMERIC DDL           |
+| Unused `PgPool`, `Deserialize`, dead `QuoteRequest` fields (clippy)                | imports dropped / field set annotated                        |
 
 ---
 
@@ -45,6 +54,18 @@ edited independently and can drift again.
 six tables with different types (TEXT/UUID keys, `DOUBLE PRECISION` confidence).
 Only one set can run, and this branch keeps its own — do **not** merge main's
 migrations.
+
+### 1b. `typecheck` needs a generated Prisma client
+
+`make check` now runs `prisma generate` first (via `make db-generate`). Without
+it, `@prisma/client` exports nothing, so every model access degrades to an
+untyped surface: the checker passes while `include:`/`data:` objects quietly
+disagree with `schema.prisma`. That is how the breakages above survived a green
+build.
+
+`tools/infra/src/schema-contract.test.ts` pins the schema half of those
+contracts so it still fails without a generation step, but it cannot verify the
+route half — run `make db-generate && pnpm typecheck` with network access.
 
 ### 2. Rust code has never been compiled
 

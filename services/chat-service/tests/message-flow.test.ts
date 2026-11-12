@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CensorClient } from '../src/censor-client';
 
-// The handler lives in main.ts, which starts a server on import. Import the
+// The handler lives in index.ts, which starts a server on import. Import the
 // pure handler by re-declaring the module's contract here instead.
 import { handleIncomingMessage, type PersistedMessage } from '../src/handler';
 
