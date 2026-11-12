@@ -75,6 +75,31 @@ This runs, in order:
 
 ---
 
+## 2b. After pulling new commits
+
+`.env` is created once and never overwritten, so variables added to
+`.env.example` after your first setup **will not appear** in your `.env`.
+That is silent and confusing — for example `BORDER_SCANNER_SECRET` was added
+later, and without it `POST /border-scan/:orderId` returns 503 by design
+(it fails closed rather than paying out unauthenticated).
+
+After any pull:
+
+```bash
+git pull
+make env-sync     # appends only the keys your .env is missing
+make check        # schema + format + typecheck + lint + test
+```
+
+`make env-sync` never modifies or reorders existing values, and is safe to run
+repeatedly.
+
+If a pull changed `package.json` or `pnpm-lock.yaml`, also run `pnpm install`.
+If it added a Prisma migration, run `pnpm prisma migrate dev` from
+`packages/db`.
+
+---
+
 ## 3. Run it
 
 ```bash

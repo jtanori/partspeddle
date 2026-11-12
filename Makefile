@@ -20,7 +20,7 @@ DEPENDENCY_SERVICES := postgres redis typesense s3
 
 .PHONY: help setup env deps-up deps-down deps-wait dev test build-prod deploy-tijuana \
         search-schema search-reindex fitment-import fitment-seed release-escrow prune-logs clean \
-        schema-check check
+        schema-check check env-sync
 
 help:
 	@echo "PartsPeddle — common targets"
@@ -30,11 +30,18 @@ help:
 	@echo "  make deps-up   boot postgres/redis/typesense/s3 and wait for health"
 	@echo "  make deps-down stop the docker dependency stack"
 	@echo "  make schema-check validate schema.prisma offline (no DB, no engine)"
+	@echo "  make env-sync   add newly-introduced .env.example keys to your .env"
 	@echo "  make check      run schema+format+typecheck+lint+test, reporting ALL failures"
 
 # ─── Bootstrap ────────────────────────────────────────
 env:
 	@test -f .env || (cp .env.example .env && echo "✨ Created .env from .env.example")
+
+# Add keys that exist in .env.example but not in your .env, WITHOUT touching
+# existing values. `.env` is never overwritten, so local secrets survive. Run
+# this after pulling a commit that introduces a new variable.
+env-sync:
+	@test -f .env && ./.scripts/env-sync.sh || echo "no .env yet — run 'make setup' first"
 
 deps-up: env
 	@# --wait implies -d, so a single call is enough. Waiting on a subset
