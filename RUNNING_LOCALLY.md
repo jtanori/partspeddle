@@ -59,11 +59,19 @@ This runs, in order:
 **First run takes a while.** Docker pulls four images (~400 MB), and
 `pnpm install` compiles `@node-rs/argon2` and Prisma's engines natively.
 
-> **Changed in `a0d01c1`.** Before this commit `make setup` could not complete
-> anywhere: it called `cargo run --bin seed-taxonomy`, a binary that does not
-> exist, and two search targets curled endpoints the search-indexer does not
-> serve. If `make setup` fails for you on a commit older than `a0d01c1`, that is
-> why.
+> **If `make setup` fails, check your commit first.** Three separate bugs made
+> the bootstrap path unusable before `7e746e4`:
+>
+> - `a0d01c1` — setup called `cargo run --bin seed-taxonomy`, a binary that was
+>   never written, and two search targets curled endpoints the search-indexer
+>   does not serve.
+> - `7e746e4` — `.env` was empty on a first run (make had already parsed it
+>   before creating it), and no service loaded `.env` at all, so `prisma`
+>   failed with "Environment variable not found: DATABASE_URL" and
+>   payment-service threw on `new Stripe(undefined)`.
+>
+> `make -n setup` prints what would run; if it does not mention `s3` or the
+> `set -a; . ./.env` prelude, you are on an old commit.
 
 ---
 
