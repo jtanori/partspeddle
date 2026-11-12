@@ -70,7 +70,9 @@ model User {
   passwordResetTokens PasswordResetToken[]
   auditLogs         AuditLog[]
 
-  listings Listing[]
+  listings       Listing[]
+  ordersAsBuyer  Order[] @relation("OrderBuyer")
+  ordersAsSeller Order[] @relation("OrderSeller")
   reviewsBuyer  Review[] @relation("ReviewBuyer")
   reviewsSeller Review[] @relation("ReviewSeller")
 
@@ -124,6 +126,10 @@ model SellerProfile {
   // Stripe Connect payout destination (MXN to a Mexican CLABE account).
   stripeAccountId String? @unique
   clabe           String?
+
+  // Per-seller platform fee override, read by checkout when computing the
+  // escrow split. NULL falls back to the platform default (12%).
+  platformFeePercent Decimal? @db.Decimal(5, 2)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -308,6 +314,7 @@ model Listing {
 
   images   ListingImage[]
   messages Message[]
+  orders   Order[]
 
   @@index([sellerId])
   @@index([vehicleId])
@@ -413,11 +420,19 @@ model Order {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  // The routes join through these (`include: { seller: { include: {
+  // sellerProfile: true } } }` in payouts/checkout, `listing: true` in order
+  // history). Without them those includes are unknown-field errors.
+  buyer   User    @relation("OrderBuyer", fields: [buyerId], references: [id])
+  seller  User    @relation("OrderSeller", fields: [sellerId], references: [id])
+  listing Listing @relation(fields: [listingId], references: [id])
+
   transactions Transaction[]
   dispute      Dispute?
 
   @@index([buyerId])
   @@index([sellerId])
+  @@index([listingId])
   @@index([status])
 }
 

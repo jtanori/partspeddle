@@ -71,13 +71,24 @@ setup: env deps-up
 dev:
 	npx turbo dev --parallel
 
+# `typecheck` is meaningless without a generated Prisma client: when
+# `.prisma/client` is absent, `@prisma/client` exports nothing and every model
+# access degrades to an untyped surface — so the checker passes while
+# `include:`/`data:` objects silently disagree with schema.prisma. Generate
+# first, and say so plainly if it cannot run (it needs the engine download).
+db-generate:
+	@pnpm --filter @partspeddle/db generate \
+		|| { echo "✖ prisma generate failed — typecheck needs a generated client"; \
+		     echo "  (offline? the engine download is blocked without network)"; exit 1; }
+
 # Everything that can be checked locally without a database. Runs every gate
 # even if an earlier one fails, so a single invocation reports ALL problems
 # rather than stopping at the first.
-check:
+check: db-generate
 	@fail=0; \
 	echo "── schema ─────────────────────────────────────"; \
 	node scripts/validate-schema.mjs || fail=1; \
+	node scripts/check-fitment-parity.mjs || fail=1; \
 	echo "── format ─────────────────────────────────────"; \
 	pnpm format:check || fail=1; \
 	echo "── typecheck ──────────────────────────────────"; \

@@ -23,7 +23,9 @@ export async function savedVehicleRoutes(app: FastifyInstance) {
       }
 
       const vehicle = await app.prisma.savedVehicle.create({
-        data: { ...req.body, buyerProfileId: profile.id },
+        // `userId` is NOT NULL on this model and is not part of the
+        // request body, so it has to come from the token.
+        data: { ...req.body, buyerProfileId: profile.id, userId: req.userId },
       });
       return reply.status(201).send(vehicle);
     },

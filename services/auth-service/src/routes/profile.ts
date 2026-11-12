@@ -32,9 +32,23 @@ export async function profileRoutes(app: FastifyInstance) {
     },
     async (req, reply) => {
       const userId = req.user!.sub;
+      const { preferredLang, ...profileFields } = req.body as {
+        preferredLang?: 'EN' | 'ES';
+      } & Record<string, unknown>;
+
+      // `preferredLang` is a `User` column, not a `BuyerProfile` one — passing
+      // the validated body straight through makes Prisma reject the whole
+      // update with "Unknown argument preferredLang".
+      if (preferredLang !== undefined) {
+        await app.prisma.user.update({
+          where: { id: userId },
+          data: { preferredLang },
+        });
+      }
+
       const profile = await app.prisma.buyerProfile.update({
         where: { userId },
-        data: req.body,
+        data: profileFields,
       });
       return reply.send(profile);
     },
