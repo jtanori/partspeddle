@@ -532,3 +532,142 @@ model Message {
   @@index([conversationId, createdAt])
   @@index([senderId])
 }
+
+// ────────────────────────────────────────────────
+// Fitment (vehicle ↔ part catalogue)
+// ────────────────────────────────────────────────
+//
+// These four tables are owned by `engines/fitment-engine`, which queries them
+// with raw, unquoted SQL (`FROM vehicles`, `INTO oem_parts`, …). Postgres folds
+// unquoted identifiers to lowercase, while Prisma's default table name is the
+// model name verbatim ("Vehicle"). The explicit @@map calls below are what make
+// the two agree — remove them and every engine query fails at runtime with
+// `relation "vehicles" does not exist`.
+//
+// The authoritative DDL for these tables is
+// `engines/fitment-engine/migrations/20250101000001_initial_schema.sql`, not a
+// Prisma migration. `main` carries a competing set of Prisma migrations that
+// create the same tables with different types (UUID vs TEXT); see
+// KNOWN_ISSUES.md before switching either one on.
+
+model Vehicle {
+  id                 String  @id @default(uuid()) @db.Uuid
+  make               String  @db.VarChar(50)
+  model              String  @db.VarChar(100)
+  year               Int     @db.SmallInt
+  trim               String? @db.VarChar(100)
+  engineCode         String? @map("engine_code") @db.VarChar(30)
+  engineDisplacement Decimal? @map("engine_displacement") @db.Decimal(3, 1)
+  engineCylinders    Int?     @map("engine_cylinders") @db.SmallInt
+  transmissionType   String?  @map("transmission_type") @db.VarChar(20)
+  driveType          String?  @map("drive_type") @db.VarChar(10)
+  bodyStyle          String?  @map("body_style") @db.VarChar(30)
+  region             String  @default("USDM") @db.VarChar(20)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  fitments Fitment[]
+  vinCache VinCache[]
+
+  @@unique([make, model, year, trim, engineCode])
+  @@index([year, make, model])
+  @@map("vehicles")
+}
+
+model PartCategory {
+  id        String  @id @default(uuid()) @db.Uuid
+  name      String  @db.VarChar(100)
+  slug      String  @unique @db.VarChar(100)
+  system    String? @db.VarChar(50)
+  parentId  String? @map("parent_id") @db.Uuid
+  parent    PartCategory?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  PartCategory[] @relation("CategoryTree")
+  aliases   String[]
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  oemParts OemPart[]
+
+  @@index([parentId])
+  @@map("part_categories")
+}
+
+model OemPart {
+  id                   String  @id @default(uuid()) @db.Uuid
+  partNumber           String  @unique @map("part_number") @db.VarChar(50)
+  partNumberNormalized String  @unique @map("part_number_normalized") @db.VarChar(50)
+  manufacturer         String? @db.VarChar(50)
+  categoryId           String? @map("category_id") @db.Uuid
+  category             PartCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  description          String? @db.Text
+  specifications       Json    @default("{}")
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  fitments    Fitment[]
+  interchangesA Interchange[] @relation("InterchangeA")
+  interchangesB Interchange[] @relation("InterchangeB")
+
+  @@index([categoryId])
+  @@index([manufacturer])
+  @@map("oem_parts")
+}
+
+model Fitment {
+  id             String    @id @default(uuid()) @db.Uuid
+  oemPartId      String    @map("oem_part_id") @db.Uuid
+  vehicleId      String    @map("vehicle_id") @db.Uuid
+  position       String?   @db.VarChar(30)
+  quantityNeeded Int       @default(1) @map("quantity_needed") @db.SmallInt
+  notes          String?   @db.Text
+  source         String    @db.VarChar(30)
+  confidence     Decimal   @default(1.0) @db.Decimal(3, 2)
+  verifiedAt     DateTime? @map("verified_at") @db.Timestamptz(6)
+  verifiedBy     String?   @map("verified_by") @db.Uuid
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  oemPart OemPart @relation(fields: [oemPartId], references: [id], onDelete: Cascade)
+  vehicle Vehicle @relation(fields: [vehicleId], references: [id], onDelete: Cascade)
+
+  // NOTE: `position` is nullable, and Postgres treats NULL as distinct in a
+  // UNIQUE index, so an unpositioned fitment can be inserted more than once.
+  // Callers that upsert must write a sentinel ('UNKNOWN') rather than NULL.
+  @@unique([oemPartId, vehicleId, position])
+  @@index([oemPartId])
+  @@index([vehicleId])
+  @@index([confidence(sort: Desc)])
+  @@map("fitment")
+}
+
+model Interchange {
+  id              String  @id @default(uuid()) @db.Uuid
+  partAId         String  @map("part_a_id") @db.Uuid
+  partBId         String  @map("part_b_id") @db.Uuid
+  interchangeType String  @map("interchange_type") @db.VarChar(20)
+  source          String  @db.VarChar(30)
+  confidence      Decimal @default(1.0) @db.Decimal(3, 2)
+
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  partA OemPart @relation("InterchangeA", fields: [partAId], references: [id], onDelete: Cascade)
+  partB OemPart @relation("InterchangeB", fields: [partBId], references: [id], onDelete: Cascade)
+
+  // Mirrors the DDL's UNIQUE(part_a_id, part_b_id) plus CHECK (a != b).
+  // Prisma cannot express the CHECK, so it lives in the migration only.
+  @@unique([partAId, partBId])
+  @@map("interchange")
+}
+
+model VinCache {
+  vin       String  @id @db.Char(17)
+  vehicleId String? @map("vehicle_id") @db.Uuid
+  rawResponse Json  @map("raw_response")
+  decodedAt DateTime @default(now()) @map("decoded_at") @db.Timestamptz(6)
+
+  vehicle Vehicle? @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+
+  @@map("vin_cache")
+}

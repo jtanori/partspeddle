@@ -54,6 +54,7 @@ deps-down:
 # Offline schema validation — no Prisma engine download, no database needed.
 schema-check:
 	@node scripts/validate-schema.mjs
+	@node scripts/check-fitment-parity.mjs
 
 setup: env deps-up
 	corepack enable

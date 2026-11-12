@@ -47,6 +47,15 @@ struct RawInventoryRow {
     price: f64,
     #[serde(default, rename = "bin_location")]
     bin_location: Option<String>,
+    /// Category slug (`engine`, `brakes`, …). `Listing.partCategoryId` is NOT
+    /// NULL, so a row without a resolvable category cannot become a listing.
+    #[serde(
+        default,
+        rename = "category",
+        alias = "category_slug",
+        alias = "part_category"
+    )]
+    category: Option<String>,
 }
 
 fn default_condition() -> String {
@@ -71,6 +80,12 @@ struct Args {
     /// Report what would happen without writing anything.
     #[arg(long, default_value_t = false)]
     dry_run: bool,
+
+    /// Category slug to use for rows whose CSV has no (or an unknown)
+    /// `category` value. Without this, such rows are skipped, because
+    /// `listings."partCategoryId"` is NOT NULL.
+    #[arg(long)]
+    default_category: Option<String>,
 }
 
 /// `52119-0R050` -> `521190R050`. The part number is the join key across
@@ -83,13 +98,18 @@ fn normalize_part_number(raw: &str) -> String {
 }
 
 /// Map a CSV condition string onto the `PartCondition` enum.
+///
+/// The returned string is cast to the Postgres `"PartCondition"` type, so it
+/// must be an exact enum label. `NEW` and `SALVAGE` are not labels — the enum
+/// has `NEW_OEM` and `FOR_PARTS_ONLY` — and casting the wrong one aborts the
+/// whole transaction with `invalid input value for enum`.
 fn normalize_condition(raw: &str) -> &'static str {
     match raw.trim().to_uppercase().replace([' ', '-'], "_").as_str() {
-        "NEW" => "NEW",
+        "NEW" | "NEW_OEM" => "NEW_OEM",
         "USED_OEM_A" | "A" | "EXCELLENT" => "USED_OEM_A",
         "USED_OEM_B" | "B" | "GOOD" => "USED_OEM_B",
         "USED_OEM_C" | "C" | "FAIR" => "USED_OEM_C",
-        "SALVAGE" | "D" | "POOR" => "SALVAGE",
+        "SALVAGE" | "D" | "POOR" | "FOR_PARTS_ONLY" => "FOR_PARTS_ONLY",
         _ => "USED_OEM_A",
     }
 }
@@ -164,9 +184,29 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
     }
 
+    // Resolve category slugs once. `listings."partCategoryId"` is NOT NULL, so
+    // every inserted row needs a real id — there is no "uncategorised" fallback
+    // in the schema.
+    let category_rows: Vec<(String, Uuid)> =
+        sqlx::query("SELECT id, slug FROM part_categories")
+            .fetch_all(&pool)
+            .await?
+            .into_iter()
+            .map(|r| (r.get::<String, _>("slug"), r.get::<Uuid, _>("id")))
+            .collect();
+    let category_ids: HashMap<String, Uuid> = category_rows.into_iter().collect();
+
+    if category_ids.is_empty() {
+        println!(
+            "⚠️  part_categories is empty; every listing would be skipped. \
+             Run the category seeder (make fitment-seed) first."
+        );
+    }
+
     let mut listings_created = 0usize;
     let mut parts_created = 0usize;
     let mut skipped_no_vehicle = 0usize;
+    let mut skipped_no_category = 0usize;
 
     for chunk in rows.chunks(BATCH_SIZE) {
         let mut tx = pool.begin().await?;
@@ -182,14 +222,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 continue;
             };
 
+            let category_slug = row
+                .category
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .or(args.default_category.as_deref());
+
+            let Some(category_id) = category_slug
+                .and_then(|slug| category_ids.get(&slug.to_lowercase()).copied())
+            else {
+                skipped_no_category += 1;
+                continue;
+            };
+
             let normalized = normalize_part_number(&row.part_no);
             let condition = normalize_condition(&row.condition);
 
-            // Upsert the part keyed on its normalized number.
-            let part_id: Uuid = sqlx::query(
-                "INSERT INTO oem_parts (part_number, normalized_number, name, manufacturer)
+            // Upsert the part keyed on its normalized number. `Listing` has no
+            // FK to `oem_parts`, so the returned id is not stored anywhere; the
+            // upsert exists to keep the parts catalogue populated.
+            let _part_id: Uuid = sqlx::query(
+                "INSERT INTO oem_parts (part_number, part_number_normalized, description, manufacturer)
                  VALUES ($1, $2, $3, $4)
-                 ON CONFLICT (normalized_number) DO UPDATE SET name = EXCLUDED.name
+                 ON CONFLICT (part_number_normalized) DO UPDATE SET description = EXCLUDED.description
                  RETURNING id",
             )
             .bind(&row.part_no)
@@ -204,15 +260,21 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             // `condition` is cast because the column is a Postgres enum.
             let title = format!("{} for {} {} {}", row.name, row.year, key.0, key.1);
 
+            // `oemPartNumber` is text — it takes the raw part number, not the
+            // `part_id` UUID. `partCategoryId` is NOT NULL and has no default,
+            // so it must be supplied. `updatedAt` has no DB default (Prisma
+            // maintains it client-side), hence NOW().
             sqlx::query(
-                "INSERT INTO listings
-                     (seller_id, vehicle_id, oem_part_number, title, description,
-                      price, status, condition)
-                 VALUES ($1, $2, $3, $4, $5, $6, 'ACTIVE', $7::\"PartCondition\")",
+                "INSERT INTO \"Listing\"
+                     (id, \"sellerId\", \"vehicleId\", \"partCategoryId\", \"oemPartNumber\",
+                      title, description, price, status, condition, \"updatedAt\")
+                 VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, 'ACTIVE',
+                         $8::\"PartCondition\", NOW())",
             )
             .bind(seller_id)
             .bind(*vehicle_id)
-            .bind(part_id)
+            .bind(category_id)
+            .bind(&row.part_no)
             .bind(&title)
             .bind(row.bin_location.clone().unwrap_or_default())
             .bind(rust_decimal::Decimal::try_from(row.price).unwrap_or_default())
@@ -232,7 +294,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!(
         "✅ Done. parts upserted: {parts_created}, listings created: {listings_created}, \
-         skipped (no vehicle): {skipped_no_vehicle}, skipped (malformed): {skipped_malformed}"
+         skipped (no vehicle): {skipped_no_vehicle}, skipped (no category): {skipped_no_category}, \
+         skipped (malformed): {skipped_malformed}"
     );
 
     if args.dry_run {

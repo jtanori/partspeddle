@@ -25,6 +25,12 @@ CREATE TABLE vehicles (
 );
 
 CREATE INDEX idx_vehicles_ymm ON vehicles(year, make, model);
+-- The NHTSA importer inserts bare YMM rows (trim/engine_code NULL) and upserts
+-- with ON CONFLICT (make, model, year) WHERE trim IS NULL AND engine_code IS NULL.
+-- The 5-column UNIQUE above cannot dedupe those: in SQL, NULL is never equal to
+-- NULL, so repeated imports would insert duplicate vehicle rows forever.
+CREATE UNIQUE INDEX uq_vehicles_ymm_no_variant ON vehicles(make, model, year)
+    WHERE trim IS NULL AND engine_code IS NULL;
 CREATE INDEX idx_vehicles_make_trgm ON vehicles USING gin (make gin_trgm_ops);
 CREATE INDEX idx_vehicles_model_trgm ON vehicles USING gin (model gin_trgm_ops);
 
@@ -61,6 +67,10 @@ CREATE TABLE oem_parts (
 );
 
 CREATE INDEX idx_oem_parts_normalized ON oem_parts(part_number_normalized);
+-- The inventory importer upserts with
+--   ON CONFLICT (part_number_normalized) DO UPDATE
+-- so the column must carry a UNIQUE constraint, not merely an index.
+CREATE UNIQUE INDEX uq_oem_parts_normalized ON oem_parts(part_number_normalized);
 CREATE INDEX idx_oem_parts_category ON oem_parts(category_id);
 CREATE INDEX idx_oem_parts_manufacturer ON oem_parts(manufacturer);
 CREATE INDEX idx_oem_parts_specs ON oem_parts USING gin (specifications);
