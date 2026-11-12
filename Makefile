@@ -7,7 +7,7 @@
 export
 
 # Local backing services `make setup` boots (matches docker-compose.yml).
-DEPENDENCY_SERVICES := postgres redis typesense minio
+DEPENDENCY_SERVICES := postgres redis typesense s3
 
 .PHONY: help setup env deps-up deps-down deps-wait dev test build-prod deploy-tijuana \
         search-schema search-reindex fitment-import fitment-seed release-escrow prune-logs clean
@@ -25,7 +25,8 @@ env:
 	@test -f .env || (cp .env.example .env && echo "✨ Created .env from .env.example")
 
 deps-up: env
-	docker compose up -d --wait $(DEPENDENCY_SERVICES)
+	docker compose up -d $(DEPENDENCY_SERVICES)
+	docker compose up -d --wait postgres redis
 
 deps-down:
 	docker compose down
