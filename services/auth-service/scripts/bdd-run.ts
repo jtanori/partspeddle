@@ -81,7 +81,16 @@ export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): 
   const reportPath = join(workDir, 'report.json');
 
   try {
-    const args = [cucumberBin(), ...featurePaths, '--format', `json:${reportPath}`];
+    // `--import tsx` lets cucumber load .ts step definitions that import src/*.ts
+    // directly, so the BDD suite exercises the same modules production runs.
+    const args = [
+      '--import',
+      'tsx',
+      cucumberBin(),
+      ...featurePaths,
+      '--format',
+      `json:${reportPath}`,
+    ];
     for (const importPath of importPaths) {
       args.push('--import', importPath);
     }
@@ -124,7 +133,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const result = runBdd({
     cwd: process.cwd(),
     featurePaths: ['tests/bdd/features'],
-    importPaths: ['tests/bdd/steps'],
+    importPaths: ['tests/bdd/steps/**/*.ts'],
   });
 
   process.stdout.write(result.output);
