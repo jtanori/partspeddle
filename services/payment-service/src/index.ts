@@ -1,3 +1,4 @@
+import type { FastifyInstance } from 'fastify';
 import { loadEnv } from '@partspeddle/config';
 import { buildServiceApp, resolvePort } from '@partspeddle/config/service';
 import { createRequireAuth } from '@partspeddle/auth/fastify';
@@ -8,13 +9,22 @@ import { payoutRoutes } from './routes/payouts';
 /**
  * Payment service — checkout, escrow and border-scan payouts.
  *
- * Every route here moves money, so the whole `/api/v1/payments` scope sits
- * behind a bearer-token check. `createRequireAuth` also honours `x-user-id`
- * when `ALLOW_HEADER_AUTH=1`, which is how internal calls authenticate behind
- * the gateway in local dev; that toggle must stay off in production.
+ * The two halves authenticate differently, so they are mounted as separate
+ * scopes:
+ *
+ *  - `checkoutRoutes` is a buyer action and needs a user JWT.
+ *  - `payoutRoutes` holds `/border-scan/:orderId`, called by the parcel
+ *    company's scanner, which presents a shared `x-scanner-secret` header and
+ *    has no user token. Putting that scope behind `createRequireAuth` made
+ *    every scan return 401 before `authenticateScanner` ever ran — i.e. no
+ *    escrow could ever be released. It authenticates itself, fail-closed.
+ *  - `GET /quote` moves no money; it is a pure split calculation.
  */
-const routes = async (scope: Parameters<Parameters<typeof buildServiceApp>[0]['routes']>[0]) => {
+const checkoutScope = async (scope: FastifyInstance) => {
   await scope.register(checkoutRoutes);
+};
+
+const scannerScope = async (scope: FastifyInstance) => {
   await scope.register(payoutRoutes);
 };
 
@@ -24,7 +34,8 @@ export function buildPaymentApp() {
     portVar: 'PAYMENT_SERVICE_PORT',
     defaultPort: 4005,
     prefix: '/api/v1/payments',
-    routes,
+    routes: checkoutScope,
+    publicRoutes: scannerScope,
     preHandler: createRequireAuth(),
   });
 }

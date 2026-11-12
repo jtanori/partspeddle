@@ -26,8 +26,16 @@ export interface ServiceOptions {
   /** Env var holding the port (e.g. `PAYMENT_SERVICE_PORT`). */
   portVar: string;
   defaultPort: number;
-  /** Route plugins to mount under `prefix`. */
+  /** Route plugins to mount under `prefix`, behind `preHandler` if given. */
   routes: FastifyPluginAsync;
+  /**
+   * Route plugins mounted under `prefix` *without* `preHandler`.
+   *
+   * Needed when one prefix mixes credential types: the payment service takes a
+   * user JWT for checkout but a shared `x-scanner-secret` for the border
+   * scanner, which has no token to present.
+   */
+  publicRoutes?: FastifyPluginAsync;
   prefix?: string;
   /**
    * Mounted as a `preHandler` hook on the route scope only, so `/health` stays
@@ -48,13 +56,24 @@ export function buildServiceApp(options: ServiceOptions): FastifyInstance {
 
   app.get('/health', async () => ({ status: 'ok', service: options.name }));
 
+  const prefix = options.prefix ?? '/api/v1';
+
   app.register(
     async (scope) => {
       if (options.preHandler) scope.addHook('preHandler', options.preHandler);
       await scope.register(options.routes);
     },
-    { prefix: options.prefix ?? '/api/v1' },
+    { prefix },
   );
+
+  if (options.publicRoutes) {
+    app.register(
+      async (scope) => {
+        await scope.register(options.publicRoutes!);
+      },
+      { prefix },
+    );
+  }
 
   return app;
 }
