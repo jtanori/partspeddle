@@ -1,0 +1,27 @@
+{
+  "name": "@partspeddle/order-service",
+  "version": "0.1.0",
+  "private": true,
+  "main": "./src/index.ts",
+  "scripts": {
+    "dev": "tsx watch --import @partspeddle/config/load-env src/index.ts",
+    "start": "tsx src/index.ts",
+    "build": "tsc",
+    "test": "vitest run --passWithNoTests",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@partspeddle/auth": "workspace:*",
+    "@partspeddle/config": "workspace:*",
+    "@partspeddle/db": "workspace:*",
+    "@partspeddle/logger": "workspace:*",
+    "fastify": "^4.27.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "tsx": "^4.11.0",
+    "typescript": "^5.4.0",
+    "vitest": "^1.6.0"
+  }
+}

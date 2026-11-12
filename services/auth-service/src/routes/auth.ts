@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { ZodFastifyInstance as FastifyInstance } from '../types';
 import {
   RegisterBuyerSchema,
   RegisterSellerSchema,
@@ -9,10 +9,10 @@ import {
   ResetPasswordSchema,
 } from '@partspeddle/validators';
 import { AuthService, AuthServiceError } from '../services/auth-service';
-import { z } from 'zod';
+import { PrismaAuthRepository } from '../services/prisma-repository';
 
 export async function authRoutes(app: FastifyInstance) {
-  const authService = new AuthService(app.prisma, app.logger);
+  const authService = new AuthService(new PrismaAuthRepository(app.prisma), app.logger);
 
   // Stricter rate limit for auth endpoints
   const strictLimit = {
@@ -59,62 +59,46 @@ export async function authRoutes(app: FastifyInstance) {
     },
   );
 
-  app.post(
-    '/login',
-    { schema: { body: LoginSchema }, config: strictLimit },
-    async (req, reply) => {
-      try {
-        const tokens = await authService.login(req.body, context(req));
-        return reply.send(tokens);
-      } catch (err) {
-        if (err instanceof AuthServiceError) {
-          return reply.status(err.status).send({ error: err.message, code: err.code });
-        }
-        throw err;
+  app.post('/login', { schema: { body: LoginSchema }, config: strictLimit }, async (req, reply) => {
+    try {
+      const tokens = await authService.login(req.body, context(req));
+      return reply.send(tokens);
+    } catch (err) {
+      if (err instanceof AuthServiceError) {
+        return reply.status(err.status).send({ error: err.message, code: err.code });
       }
-    },
-  );
+      throw err;
+    }
+  });
 
-  app.post(
-    '/refresh',
-    { schema: { body: RefreshTokenSchema } },
-    async (req, reply) => {
-      try {
-        const tokens = await authService.refresh(req.body.refreshToken, context(req));
-        return reply.send(tokens);
-      } catch (err) {
-        if (err instanceof AuthServiceError) {
-          return reply.status(err.status).send({ error: err.message, code: err.code });
-        }
-        throw err;
+  app.post('/refresh', { schema: { body: RefreshTokenSchema } }, async (req, reply) => {
+    try {
+      const tokens = await authService.refresh(req.body.refreshToken, context(req));
+      return reply.send(tokens);
+    } catch (err) {
+      if (err instanceof AuthServiceError) {
+        return reply.status(err.status).send({ error: err.message, code: err.code });
       }
-    },
-  );
+      throw err;
+    }
+  });
 
-  app.post(
-    '/logout',
-    { schema: { body: RefreshTokenSchema } },
-    async (req, reply) => {
-      await authService.logout(req.body.refreshToken);
-      return reply.status(204).send();
-    },
-  );
+  app.post('/logout', { schema: { body: RefreshTokenSchema } }, async (req, reply) => {
+    await authService.logout(req.body.refreshToken);
+    return reply.status(204).send();
+  });
 
-  app.post(
-    '/verify-email',
-    { schema: { body: EmailVerificationSchema } },
-    async (req, reply) => {
-      try {
-        const result = await authService.verifyEmail(req.body.token);
-        return reply.send(result);
-      } catch (err) {
-        if (err instanceof AuthServiceError) {
-          return reply.status(err.status).send({ error: err.message, code: err.code });
-        }
-        throw err;
+  app.post('/verify-email', { schema: { body: EmailVerificationSchema } }, async (req, reply) => {
+    try {
+      const result = await authService.verifyEmail(req.body.token);
+      return reply.send(result);
+    } catch (err) {
+      if (err instanceof AuthServiceError) {
+        return reply.status(err.status).send({ error: err.message, code: err.code });
       }
-    },
-  );
+      throw err;
+    }
+  });
 
   app.post(
     '/password-reset/request',

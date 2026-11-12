@@ -11,5 +11,38 @@
   "chat": {
     "placeholder": "Ask the yard about fitment...",
     "censored_warning": "Contact info removed for your protection."
+  },
+  "timeline": {
+    "paid": "Payment Secured",
+    "border": "Tijuana Border Inspection",
+    "transit": "In Transit",
+    "delivered": "Delivered"
+  },
+  "status": {
+    "PENDING_PAYMENT": "Awaiting Payment",
+    "PAID_ESCROW": "Funds in Escrow",
+    "AT_BORDER": "At the Border",
+    "IN_TRANSIT": "In Transit",
+    "DELIVERED": "Delivered",
+    "COMPLETED": "Completed",
+    "CANCELLED": "Cancelled",
+    "REFUNDED": "Refunded"
+  },
+  "dashboard": {
+    "buyer_title": "My Parts Orders",
+    "seller_title": "Yard Management",
+    "active_listings": "Active Listings",
+    "parts_sold": "Parts Sold",
+    "drafts": "Drafts",
+    "earnings": "Platform Earnings",
+    "order_id": "Order ID",
+    "no_orders": "You have no orders yet.",
+    "edit": "Edit",
+    "publish": "Publish",
+    "unpublish": "Unpublish",
+    "part_title": "Part Title",
+    "price": "Price",
+    "status": "Status",
+    "actions": "Actions"
   }
 }

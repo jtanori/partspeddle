@@ -1,0 +1,175 @@
+/**
+ * Prisma-backed implementation of `AuthRepository`.
+ *
+ * This is the only place the auth service touches the ORM directly; all
+ * security rules live in `AuthService` against the interface.
+ */
+import type { PrismaClient } from '@prisma/client';
+import type {
+  AuthRepository,
+  NewUser,
+  SessionRecord,
+  UserRecord,
+  VerificationTokenRecord,
+  PasswordResetTokenRecord,
+} from './repository';
+
+export class PrismaAuthRepository implements AuthRepository {
+  constructor(private readonly prisma: PrismaClient) {}
+
+  async findUserByEmail(email: string): Promise<UserRecord | null> {
+    return (await this.prisma.user.findUnique({
+      where: { email: email.toLowerCase() },
+    })) as unknown as UserRecord | null;
+  }
+
+  async findUserById(id: string): Promise<UserRecord | null> {
+    return (await this.prisma.user.findUnique({ where: { id } })) as unknown as UserRecord | null;
+  }
+
+  async createUser(input: NewUser): Promise<UserRecord> {
+    return (await this.prisma.user.create({
+      data: {
+        email: input.email,
+        passwordHash: input.passwordHash,
+        role: input.role,
+        country: input.country,
+        preferredLang: input.preferredLang,
+        ...(input.buyerProfile && {
+          buyerProfile: {
+            create: {
+              firstName: input.buyerProfile.firstName,
+              lastName: input.buyerProfile.lastName,
+            },
+          },
+        }),
+        ...(input.sellerProfile && {
+          sellerProfile: {
+            create: {
+              businessName: input.sellerProfile.businessName,
+              businessTaxId: input.sellerProfile.businessTaxId ?? null,
+              businessPhone: input.sellerProfile.businessPhone,
+              yardAddressLine1: input.sellerProfile.yardAddressLine1,
+              yardAddressLine2: input.sellerProfile.yardAddressLine2 ?? null,
+              yardCity: input.sellerProfile.yardCity,
+              yardState: input.sellerProfile.yardState,
+              yardPostalCode: input.sellerProfile.yardPostalCode,
+              yardCountry: input.sellerProfile.yardCountry,
+              verificationStatus: input.sellerProfile.verificationStatus,
+            },
+          },
+        }),
+      },
+    })) as unknown as UserRecord;
+  }
+
+  async updateUser(id: string, patch: Partial<UserRecord>): Promise<UserRecord> {
+    return (await this.prisma.user.update({
+      where: { id },
+      data: patch as never,
+    })) as unknown as UserRecord;
+  }
+
+  async createSession(session: Omit<SessionRecord, 'id' | 'revokedAt'>): Promise<SessionRecord> {
+    return (await this.prisma.session.create({
+      data: {
+        userId: session.userId,
+        refreshTokenHash: session.refreshTokenHash,
+        expiresAt: session.expiresAt,
+        ipAddress: session.ipAddress ?? null,
+        userAgent: session.userAgent ?? null,
+      },
+    })) as unknown as SessionRecord;
+  }
+
+  async findSessionByTokenHash(hash: string): Promise<SessionRecord | null> {
+    return (await this.prisma.session.findUnique({
+      where: { refreshTokenHash: hash },
+    })) as unknown as SessionRecord | null;
+  }
+
+  async revokeSession(id: string): Promise<void> {
+    await this.prisma.session.update({ where: { id }, data: { revokedAt: new Date() } });
+  }
+
+  async revokeSessionByTokenHash(hash: string): Promise<void> {
+    await this.prisma.session.updateMany({
+      where: { refreshTokenHash: hash, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async revokeAllSessionsForUser(userId: string): Promise<void> {
+    await this.prisma.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+  }
+
+  async createVerificationToken(
+    token: Omit<VerificationTokenRecord, 'id' | 'usedAt'>,
+  ): Promise<VerificationTokenRecord> {
+    return (await this.prisma.verificationToken.create({
+      data: {
+        userId: token.userId,
+        tokenHash: token.tokenHash,
+        purpose: token.purpose,
+        expiresAt: token.expiresAt,
+      },
+    })) as unknown as VerificationTokenRecord;
+  }
+
+  async findVerificationTokenByHash(hash: string): Promise<VerificationTokenRecord | null> {
+    return (await this.prisma.verificationToken.findUnique({
+      where: { tokenHash: hash },
+    })) as unknown as VerificationTokenRecord | null;
+  }
+
+  async markVerificationTokenUsed(id: string): Promise<void> {
+    await this.prisma.verificationToken.update({
+      where: { id },
+      data: { usedAt: new Date() },
+    });
+  }
+
+  async createPasswordResetToken(
+    token: Omit<PasswordResetTokenRecord, 'id' | 'usedAt'>,
+  ): Promise<PasswordResetTokenRecord> {
+    return (await this.prisma.passwordResetToken.create({
+      data: {
+        userId: token.userId,
+        tokenHash: token.tokenHash,
+        expiresAt: token.expiresAt,
+      },
+    })) as unknown as PasswordResetTokenRecord;
+  }
+
+  async findPasswordResetTokenByHash(hash: string): Promise<PasswordResetTokenRecord | null> {
+    return (await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: hash },
+    })) as unknown as PasswordResetTokenRecord | null;
+  }
+
+  async markPasswordResetTokenUsed(id: string): Promise<void> {
+    await this.prisma.passwordResetToken.update({
+      where: { id },
+      data: { usedAt: new Date() },
+    });
+  }
+
+  async writeAuditLog(entry: {
+    userId: string | null;
+    action: string;
+    ipAddress?: string | null;
+    userAgent?: string | null;
+  }): Promise<void> {
+    await this.prisma.auditLog.create({
+      data: {
+        userId: entry.userId,
+        action: entry.action,
+        ipAddress: entry.ipAddress ?? null,
+        userAgent: entry.userAgent ?? null,
+      },
+    });
+  }
+}

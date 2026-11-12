@@ -1,0 +1,135 @@
+# AGENTS.md — PartsPeddle Coding Agent Contract
+
+This file is the primary behavioral contract for AI coding agents working in this repository.
+
+## Mode: Advisory, Not Blocking
+
+The Workflow Guard CI emits warnings but does not block merges.
+Do not treat warnings as build failures.
+Do not silence them either.
+If a workflow section is intentionally skipped, explain why in the issue or PR.
+
+## Mandatory Reading Order
+
+Before writing code, read:
+
+1. `AGENTS.md`
+2. `CONTRIBUTING.md`
+3. `.github/ISSUE_TEMPLATE/feature.yml`
+4. `.github/pull_request_template.md`
+5. `docs/workflow/ISSUE_LIFECYCLE.md`
+6. `docs/workflow/PR_REVIEW.md`
+7. `docs/workflow/MILESTONE_TEMPLATE.md`
+8. The full issue body.
+9. Linked ADRs, evidence, and related PRs.
+10. The actual codebase paths affected.
+
+## Core Behavioral Rules
+
+### 1. Check prerequisites and dependencies first
+
+Do not start if blocking issues are open.
+Add `blocked:deps`, comment with the blocker, and stop.
+
+### 2. Ingest issue context
+
+Post or record a `## Context Summary` proving comprehension.
+
+### 3. Produce an independent plan
+
+Investigate the codebase. Do not blindly follow the issue's Planned Changes.
+Post or record `## Independent Plan`.
+
+### 4. Verify alignment
+
+Compare independent plan with issue plan.
+
+- Trivial drift: proceed and document.
+- Moderate drift: proceed only with explicit comment.
+- Severe drift: stop, post `## Drift Report`, and wait for discussion.
+
+### 5. Amend issues when reality differs
+
+If the issue is wrong, stale, underspecified, or taxonomically incorrect:
+
+- Comment first.
+- Amend the issue.
+- Add `amended`.
+
+### 6. Ship end-to-end behavior
+
+Do not satisfy an issue by adding pure helper functions when the issue requires runtime wiring.
+
+Examples of incomplete work:
+
+- A TypeScript NHTSA helper when the issue requires a Rust ingestion binary.
+- A search query builder with no Typesense collection, indexing, HTTP route, or event logging.
+- A payment split calculator with no Stripe webhook, no order state transition, and no authenticated border scan endpoint.
+- A chat censor helper with no Socket.io auth and no mandatory censor-engine path.
+- A React dashboard with no Tailwind config, no live data, and no working API calls.
+- A Rust engine that cannot compile.
+
+### 7. Do not over-close issues
+
+Do not use one bulk PR with `Closes #1, #2, ...` unless each issue has:
+
+- its own DoD checklist,
+- its own test evidence,
+- its own manual verification,
+- its own anti-scope compliance,
+- its own completeness note.
+
+If evidence is missing, do not close those issues.
+
+### 8. Evidence is required
+
+"Tests pass" is not evidence.
+Paste command output, curl transcripts, DB counts, screenshots, logs, and manual smoke-test results.
+
+### 9. Respect architecture
+
+- Rust: fitment, VIN, censor, shipping, pricing, image, search, trust, and other CPU/performance-critical engines.
+- TypeScript/Node: application services.
+- Next.js: web UI.
+- HTTP/JSON + OpenAPI, not gRPC.
+- Axum + SQLx in Rust, not Diesel/Actix.
+- Argon2id password hashing.
+- SHA-256 hashes for refresh/reset tokens.
+- HTS 8421.39 and 8708.95 hard block.
+- Chat censorship live from day 1.
+- EN/ES from day 1.
+- Stripe Connect Separate Charges and Transfers.
+- Border scan at San Ysidro releases escrow.
+- Rollout: Tijuana, Mexicali, San Luis, Puerto Peñasco, Nogales.
+- Platform fee default 12–15%, negotiable per seller tier.
+
+### 10. Git safety
+
+- Use standard commits.
+- Do not amend or force-push `main` when open PRs/branches exist.
+- Prefer PRs for reviewable work.
+- Do not rewrite shared history.
+
+## Definition of Done for Agents
+
+Before opening a PR:
+
+- [ ] Dependencies checked.
+- [ ] Context summary recorded.
+- [ ] Independent plan recorded.
+- [ ] Alignment/drift recorded.
+- [ ] Issue amended if needed.
+- [ ] Runtime wiring completed.
+- [ ] Tests implemented and run.
+- [ ] Typecheck/lint/build run for touched TS.
+- [ ] `cargo check --workspace` run for touched Rust.
+- [ ] Manual verification performed.
+- [ ] Security checklist completed.
+- [ ] Observability checked.
+- [ ] Rollback plan checked.
+- [ ] PR template completed with evidence.
+
+## Human Override
+
+A human may explicitly override parts of this workflow.
+When that happens, document the override in the issue or PR.

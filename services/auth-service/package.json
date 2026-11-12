@@ -4,7 +4,7 @@
   "private": true,
   "main": "./src/index.ts",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --import @partspeddle/config/load-env src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "lint": "eslint src",
@@ -32,6 +32,7 @@
   },
   "devDependencies": {
     "@cucumber/cucumber": "^10.8.0",
+    "@testcontainers/postgresql": "^10.9.0",
     "@types/nodemailer": "^6.4.15",
     "@types/supertest": "^6.0.2",
     "supertest": "^7.0.0",

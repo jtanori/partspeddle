@@ -1,0 +1,96 @@
+name: Workflow Guard
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, ready_for_review]
+  issues:
+    types: [opened, edited, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+
+jobs:
+  pr_guard:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Advisory PR checks
+        env:
+          PR_BODY: ${{ github.event.pull_request.body || '' }}
+        run: |
+          echo "::notice::Workflow Guard is advisory. Warnings do not block merge."
+
+          if ! printf '%s' "$PR_BODY" | grep -qE '(Closes|Fixes|Resolves) #[0-9]+'; then
+            echo "::warning::PR body should contain 'Closes #<issue>', 'Fixes #<issue>', or 'Resolves #<issue>'."
+          fi
+
+          if ! printf '%s' "$PR_BODY" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
+            echo "::warning::PR body is missing the Independent Plan vs Issue Plan alignment section."
+          fi
+
+          if ! printf '%s' "$PR_BODY" | grep -qF '## ✅ Definition of Done'; then
+            echo "::warning::PR body is missing the Definition of Done checklist."
+          fi
+
+          if ! printf '%s' "$PR_BODY" | grep -qF '## 🧪 Test Evidence'; then
+            echo "::warning::PR body is missing Test Evidence. Paste actual command output."
+          fi
+
+          if ! printf '%s' "$PR_BODY" | grep -qF '## 🖥 Manual Verification'; then
+            echo "::warning::PR body is missing Manual Verification evidence."
+          fi
+
+          if ! printf '%s' "$PR_BODY" | grep -qF '## 🚫 Anti-Scope Compliance'; then
+            echo "::warning::PR body is missing Anti-Scope Compliance."
+          fi
+
+          issue_count="$(printf '%s' "$PR_BODY" | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
+          if [ "${issue_count:-0}" -gt 1 ]; then
+            if ! printf '%s' "$PR_BODY" | grep -qF 'per-issue evidence'; then
+              echo "::warning::This PR references multiple issues. Include per-issue evidence for every issue before merge."
+            fi
+          fi
+
+          exit 0
+
+  issue_guard:
+    if: github.event_name == 'issues'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Advisory issue-spec checks
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body || '' }}
+        run: |
+          echo "::notice::Workflow Guard is advisory. Warnings do not block issue triage."
+
+          missing=0
+
+          for section in \
+            '🎯 Goals' \
+            '✨ Feature List' \
+            '🚧 Constraints' \
+            '🔗 Prerequisites' \
+            '🔍 Evidence' \
+            '🗺 Planned Changes' \
+            '✅ Definition of Done' \
+            '🧪 Testing Requirements' \
+            '🚫 What NOT to Do' \
+            '⏪ Rollback Plan'
+          do
+            if ! printf '%s' "$ISSUE_BODY" | grep -qF "$section"; then
+              echo "::warning::Issue spec is missing section: $section"
+              missing=1
+            fi
+          done
+
+          if [ "$missing" -ne 0 ]; then
+            echo "::warning::Consider adding blocked:spec or spec:lightweight with an explanation. Human override is allowed."
+          fi
+
+          exit 0

@@ -1,12 +1,5 @@
 packages:
-  - "apps/*"
-  - "services/*"
-  - "packages/*"
-allowBuilds:
-  '@prisma/client': true
-  '@prisma/engines': true
-  cpu-features: true
-  esbuild: true
-  prisma: true
-  protobufjs: true
-  ssh2: true
+  - 'apps/*'
+  - 'services/*'
+  - 'packages/*'
+  - 'tools/*'

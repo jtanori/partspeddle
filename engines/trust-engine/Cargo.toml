@@ -1,0 +1,26 @@
+[package]
+name = "trust-engine"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "trust_engine"
+path = "src/lib.rs"
+
+[[bin]]
+name = "trust-engine"
+path = "src/main.rs"
+
+[dependencies]
+pp-errors = { path = "../shared/pp-errors" }
+pp-telemetry = { path = "../shared/pp-telemetry" }
+pp-http = { path = "../shared/pp-http" }
+
+tokio.workspace = true
+axum.workspace = true
+tower-http.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+dotenvy.workspace = true

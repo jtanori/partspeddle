@@ -5,7 +5,7 @@ describe('password hashing', () => {
   it('hashes and verifies a password', async () => {
     const password = 'SecurePass123!';
     const hash = await hashPassword(password);
-    
+
     expect(hash).toBeTruthy();
     expect(hash).not.toBe(password);
     expect(await verifyPassword(hash, password)).toBe(true);

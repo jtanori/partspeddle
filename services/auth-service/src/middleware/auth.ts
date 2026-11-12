@@ -1,9 +1,11 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
-import { verifyAccessToken } from '@partspeddle/auth';
+import { resolveJwtSecret, verifyAccessToken } from '@partspeddle/auth';
 import type { JwtPayload } from '@partspeddle/auth';
 
 const jwtConfig = {
-  secret: process.env.JWT_SECRET ?? 'dev-secret-change-me-in-prod-at-least-32',
+  // Throws in production when JWT_SECRET is unset instead of silently signing
+  // with a secret that is published in this repository.
+  secret: resolveJwtSecret(),
   accessTokenTtl: process.env.JWT_ACCESS_EXPIRY ?? '15m',
   refreshTokenTtl: process.env.JWT_REFRESH_EXPIRY ?? '7d',
   issuer: 'partspeddle',

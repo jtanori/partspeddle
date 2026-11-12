@@ -10,19 +10,22 @@ use axum::{
     Json,
 };
 use pp_errors::AppResult;
+use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
 use crate::AppState;
 
-#[derive(Debug, Deserialize)]
+// `Serialize` is required: `SearchResponse` embeds this struct, and a struct
+// cannot derive `Serialize` if a field's type does not implement it.
+#[derive(Debug, Deserialize, Serialize)]
 pub struct SearchQuery {
     pub q: Option<String>,
     pub category: Option<String>,
     pub make: Option<String>,
     pub model: Option<String>,
-    pub year: Option<i16>,
+    pub year: Option<i32>,
     pub trim: Option<String>,
     #[serde(default = "default_limit")]
     pub limit: i64,
@@ -32,6 +35,16 @@ fn default_limit() -> i64 {
     50
 }
 
+/// One row of the fitment search join.
+///
+/// Types follow this branch's DDL (see `models/vehicle.rs`):
+/// `oem_parts.id` / `vehicles.id` are UUID, `vehicles.year` is SMALLINT and
+/// `fitment.confidence` is NUMERIC(3,2). Decoding an INTEGER/TEXT/float8 row
+/// into these would fail with a "mismatched types" error — the schema this
+/// branch declares is the one the query must match.
+///
+/// `NUMERIC` requires the `rust_decimal` feature on `sqlx` (see the workspace
+/// `Cargo.toml`); without it `Decimal` has no `Decode` impl.
 #[derive(Debug, Serialize, FromRow)]
 pub struct SearchResult {
     pub part_id: Uuid,
@@ -43,7 +56,7 @@ pub struct SearchResult {
     pub model: String,
     pub year: i16,
     pub trim: Option<String>,
-    pub confidence: rust_decimal::Decimal,
+    pub confidence: Decimal,
 }
 
 #[derive(Debug, Serialize)]
@@ -79,7 +92,7 @@ pub async fn search(
             ($1::text IS NULL OR pc.slug = $1 OR $1 = ANY(pc.aliases))
             AND ($2::text IS NULL OR v.make ILIKE $2)
             AND ($3::text IS NULL OR v.model ILIKE $3)
-            AND ($4::int2 IS NULL OR v.year = $4)
+            AND ($4::int4 IS NULL OR v.year = $4)
             AND ($5::text IS NULL OR v.trim ILIKE $5)
         ORDER BY f.confidence DESC, v.year DESC
         LIMIT $6

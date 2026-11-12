@@ -1,15 +1,9 @@
 import type { FastifyInstance } from 'fastify';
+import { requireAuth } from '../middleware/auth';
 import { SavedVehicleSchema } from '@partspeddle/validators';
 
-const requireAuth = async (req: any, reply: any) => {
-  if (!req.headers['x-user-id']) {
-    return reply.status(401).send({ error: 'Unauthorized' });
-  }
-  req.userId = req.headers['x-user-id'];
-};
-
 export async function savedVehicleRoutes(app: FastifyInstance) {
-  app.get('/', { preHandler: requireAuth }, async (req: any) => {
+  app.get('/', { preValidation: requireAuth }, async (req: any) => {
     const profile = await app.prisma.buyerProfile.findUnique({
       where: { userId: req.userId },
       include: { savedVehicles: true },
@@ -19,7 +13,7 @@ export async function savedVehicleRoutes(app: FastifyInstance) {
 
   app.post(
     '/',
-    { preHandler: requireAuth, schema: { body: SavedVehicleSchema } },
+    { preValidation: requireAuth, schema: { body: SavedVehicleSchema } },
     async (req: any, reply) => {
       const profile = await app.prisma.buyerProfile.findUnique({
         where: { userId: req.userId },
@@ -29,7 +23,9 @@ export async function savedVehicleRoutes(app: FastifyInstance) {
       }
 
       const vehicle = await app.prisma.savedVehicle.create({
-        data: { ...req.body, buyerProfileId: profile.id },
+        // `userId` is NOT NULL on this model and is not part of the
+        // request body, so it has to come from the token.
+        data: { ...req.body, buyerProfileId: profile.id, userId: req.userId },
       });
       return reply.status(201).send(vehicle);
     },

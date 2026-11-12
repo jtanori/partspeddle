@@ -1,0 +1,214 @@
+name: 🏗 Feature / Story
+description: A unit of shippable product work with a full, agent-readable specification.
+title: '[SCOPE] <short, imperative title>'
+labels: ['needs-triage', 'status:spec']
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## 📋 Issue Specification
+
+        This repo uses advisory process governance. The workflow guard warns but does not block merges.
+        Agents are expected to treat this template as a behavioral contract.
+
+        Incomplete issues should receive `blocked:spec` or `needs:context`.
+        If a human intentionally opens a lightweight issue, use `spec:lightweight` and explain why in a comment.
+
+  - type: input
+    id: milestone
+    attributes:
+      label: Milestone / Sprint
+      description: Which milestone does this issue belong to?
+      placeholder: 'Sprint 2 — Fitment & Catalog'
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - P0-critical
+        - P1-high
+        - P2-medium
+        - P3-low
+    validations:
+      required: true
+
+  - type: textarea
+    id: goals
+    attributes:
+      label: 🎯 Goals
+      description: What outcome does this issue deliver? Who benefits? Why now?
+      placeholder: |
+        - As a Tijuana yard, I can bulk-upload inventory from a CSV and produce normalized, fitment-matched listings.
+        - Reduces onboarding time from hours to minutes.
+        - Unblocks search and buyer discovery.
+    validations:
+      required: true
+
+  - type: textarea
+    id: features
+    attributes:
+      label: ✨ Feature List
+      description: Concrete capabilities delivered. Use checkboxes.
+      placeholder: |
+        - [ ] `make import-inventory FILE=yard.csv SELLER_ID=uuid`
+        - [ ] Part-number normalization
+        - [ ] YMM matching against the vehicle database
+        - [ ] Batched SQL inserts
+        - [ ] Dry-run mode
+        - [ ] Import error report
+    validations:
+      required: true
+
+  - type: textarea
+    id: constraints
+    attributes:
+      label: 🚧 Constraints & Non-Negotiables
+      description: Business rules, architecture rules, security, performance, compliance, language, and runtime constraints.
+      placeholder: |
+        - MUST be implemented in Rust if this is a performance-critical engine.
+        - MUST use SQLx for Rust DB access.
+        - MUST reject HTS 8421.39 and 8708.95.
+        - MUST be idempotent.
+        - MUST support EN/ES where user-facing.
+        - MUST NOT store raw refresh/reset tokens.
+        - MUST NOT bypass chat censorship.
+    validations:
+      required: true
+
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: 🔗 Prerequisites & Dependencies
+      description: Blocking issues, related issues, external systems, data prerequisites, migrations, secrets, and services that must exist first.
+      placeholder: |
+        **Blocking prerequisites:**
+        - Depends on #1 — monorepo and Docker bootstrap.
+        - Depends on #3 — NHTSA vehicle ingestion and `vehicles` data.
+        - Requires migrations applied via `make setup`.
+
+        **Related / coordinating issues:**
+        - Related to #7 — search indexer consumes created listings.
+
+        **External systems / secrets / data:**
+        - Postgres, Redis, Typesense, LocalStack/S3.
+        - Stripe test keys if payment behavior is touched.
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 🔍 Evidence / Research
+      description: Links, screenshots, API docs, ADRs, benchmarks, sample data, competitor references, and observed codebase facts.
+      placeholder: |
+        - NHTSA vPIC API: https://vpic.nhtsa.dot.gov/api/
+        - ADR-0001: Polyglot TS/Rust architecture.
+        - Current issue: `engines/fitment-engine/src/bin/import_inventory.rs` imports missing crates.
+        - Sample CSV: `docs/samples/yonke-tijuana.csv`.
+    validations:
+      required: true
+
+  - type: textarea
+    id: planned-changes
+    attributes:
+      label: 🗺 Planned Changes
+      description: The expected shape of the work. Agents must independently verify this against the codebase before executing.
+      placeholder: |
+        **New files:**
+        - `engines/fitment-engine/src/bin/import_inventory.rs`
+        - `engines/fitment-engine/tests/fixtures/sample-yard.csv`
+
+        **Modified files:**
+        - `engines/fitment-engine/Cargo.toml`
+        - `Makefile`
+
+        **Schema / migrations / env / docs:**
+        - No Prisma migration expected.
+        - Add `IMPORT_INVENTORY_BATCH_SIZE` to `.env.example` only if needed.
+        - Update runbook if operator workflow changes.
+
+        **Untouched / protected:**
+        - `packages/db/prisma/schema.prisma`
+        - TypeScript services
+        - Production Dockerfiles
+    validations:
+      required: true
+
+  - type: textarea
+    id: definition-of-done
+    attributes:
+      label: ✅ Definition of Done
+      description: Checklist that must be evidenced before a PR is opened or merged.
+      value: |
+        - [ ] All Feature List items implemented end-to-end, not merely as isolated helpers.
+        - [ ] Dependencies verified before work started.
+        - [ ] Independent plan posted or recorded.
+        - [ ] Drift checked against the issue's planned changes.
+        - [ ] Tests specified below exist and pass.
+        - [ ] `make setup` works from a clean state.
+        - [ ] `make dev` starts the touched runtime path.
+        - [ ] Typecheck/lint/build passes for touched TS packages.
+        - [ ] `cargo check --workspace` passes for touched Rust code.
+        - [ ] Manual smoke test evidence attached to PR.
+        - [ ] Security review completed for new endpoints, tokens, secrets, authn/authz, and input validation.
+        - [ ] Observability added for new critical paths.
+        - [ ] Docs, `.env.example`, and runbooks updated when behavior/config changed.
+        - [ ] Rollback plan remains valid.
+    validations:
+      required: true
+
+  - type: textarea
+    id: testing-suite
+    attributes:
+      label: 🧪 Testing Requirements
+      description: Specific tests and manual verification steps that must exist. "Add tests" is not sufficient.
+      placeholder: |
+        **Unit tests:**
+        - Normalizes part numbers.
+        - Rejects prohibited HTS codes.
+        - Handles BOM/CRLF CSV.
+
+        **Integration tests:**
+        - Imports 10k rows under the required time budget.
+        - Re-running the same import is idempotent.
+
+        **Manual verification:**
+        1. Run `make setup`.
+        2. Run the feature command against sample data.
+        3. Inspect DB rows.
+        4. Re-run to prove idempotency.
+        5. Attach command output and DB counts to the PR.
+    validations:
+      required: true
+
+  - type: textarea
+    id: what-not-to-do
+    attributes:
+      label: 🚫 What NOT to Do
+      description: Explicit anti-scope. Prevents disconnected helpers, scope creep, and accidental architecture drift.
+      placeholder: |
+        - DO NOT implement this only as pure unit-test libraries.
+        - DO NOT add unrelated TypeScript helpers if the issue calls for a Rust engine.
+        - DO NOT change Prisma schema unless explicitly allowed.
+        - DO NOT close multiple issues with a bulk PR unless per-issue evidence is provided.
+        - DO NOT mark an issue done because "helpers pass tests" while runtime wiring is missing.
+        - DO NOT bypass auth, censorship, HTS prohibitions, or escrow rules.
+        - DO NOT amend or force-push `main` when open PRs/branches exist; use normal commits.
+    validations:
+      required: true
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: ⏪ Rollback Plan
+      description: How do we undo or disable this safely if it fails?
+      placeholder: |
+        - Feature flag or env switch.
+        - Data rollback strategy.
+        - Migration down-plan, if applicable.
+        - Service-specific rollback steps.
+    validations:
+      required: true

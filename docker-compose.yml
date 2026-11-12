@@ -1,68 +1,232 @@
+# PartsPeddle local development stack.
+#
+# `make setup` brings up the *dependencies* only (see `make deps-up`), while
+# `make dev` runs the Node services and Rust engines natively via turbo/cargo.
+# The service/engine containers below are opt-in (`--profile services`) for
+# anyone who prefers an all-container workflow.
 name: partspeddle
 
 services:
+  # ─────────────────────────────────────────────
+  # Dependencies
+  # ─────────────────────────────────────────────
   postgres:
     image: postgres:16-alpine
-    container_name: partspeddle-postgres
-    ports:
-      - "5432:5432"
+    container_name: pp-postgres
     environment:
       POSTGRES_USER: pp_user
       POSTGRES_PASSWORD: pp_pass
       POSTGRES_DB: partspeddle
+      POSTGRES_MULTIPLE_DATABASES: partspeddle,partspeddle_test
+    ports:
+      - '5432:5432'
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./infrastructure/docker/postgres-init.sh:/docker-entrypoint-initdb.d/init.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U pp_user -d partspeddle"]
+      test: ['CMD-SHELL', 'pg_isready -U pp_user -d partspeddle']
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7-alpine
-    container_name: partspeddle-redis
+    container_name: pp-redis
     ports:
-      - "6379:6379"
+      - '6379:6379'
     volumes:
       - redis_data:/data
+    command: redis-server --appendonly yes
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
-      timeout: 5s
-      retries: 5
+      timeout: 3s
+      retries: 10
 
   typesense:
     image: typesense/typesense:26.0
-    container_name: partspeddle-typesense
+    container_name: pp-typesense
     ports:
-      - "8108:8108"
-    environment:
-      TYPESENSE_API_KEY: xyz-change-me
-      TYPESENSE_DATA_DIR: /data
+      - '8108:8108'
     volumes:
       - typesense_data:/data
-    command: '--api-key=xyz-change-me --data-dir=/data'
+    environment:
+      TYPESENSE_DATA_DIR: /data
+      TYPESENSE_API_KEY: xyz-change-me
+      TYPESENSE_ENABLE_CORS: 'true'
+    healthcheck:
+      # The typesense image is `ubuntu:22.04` + ca-certificates and the
+      # typesense-server binary — it ships NO wget and NO curl, so a
+      # `wget --spider` probe fails with "executable file not found" and the
+      # container reports unhealthy while running perfectly. Bash is in the
+      # base image, and /dev/tcp is a bash builtin, so this needs no binary.
+      test: ['CMD-SHELL', 'timeout 2 bash -c "</dev/tcp/127.0.0.1/8108" || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
 
   s3:
-    image: localstack/localstack:latest
-    container_name: partspeddle-s3
+    image: localstack/localstack:3.0.0
+    container_name: pp-s3
     ports:
-      - "9000:4566"
+      - '9000:4566'
     environment:
       - SERVICES=s3
       - AWS_DEFAULT_REGION=us-east-1
+      # LocalStack >= 2.0 only writes to /var/lib/localstack when this is set;
+      # without it the s3_data volume is mounted but never used, so uploaded
+      # images disappear on every restart.
+      - PERSISTENCE=1
     volumes:
-      - localstack_data:/var/lib/localstack
+      - s3_data:/var/lib/localstack
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:4566/_localstack/health']
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   mailhog:
-    image: axllent/mailpit:latest
-    container_name: partspeddle-mailhog
+    image: mailhog/mailhog:latest
+    container_name: pp-mailhog
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - '1025:1025' # SMTP
+      - '8025:8025' # Web UI
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: pp-jaeger
+    ports:
+      - '16686:16686' # Web UI
+      - '4317:4317' # OTLP gRPC
+      - '4318:4318' # OTLP HTTP
+    environment:
+      COLLECTOR_OTLP_ENABLED: 'true'
+
+  # ─────────────────────────────────────────────
+  # Application services (all-container workflow)
+  #   docker compose --profile services up
+  # ─────────────────────────────────────────────
+  auth-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: auth-service
+    ports:
+      - '4001:4001'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - JWT_SECRET=${JWT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  user-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: user-service
+    ports:
+      - '4002:4002'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  listing-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: listing-service
+    ports:
+      - '4003:4003'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - TYPESENSE_HOST=typesense
+    depends_on:
+      postgres:
+        condition: service_healthy
+      typesense:
+        condition: service_healthy
+
+  order-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: order-service
+    ports:
+      - '4004:4004'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  payment-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: payment-service
+    ports:
+      - '4005:4005'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  chat-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: chat-service
+    ports:
+      - '4006:4006'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379}
+      - CENSOR_ENGINE_URL=http://censor-engine:5003
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  dispute-service:
+    profiles: ['services']
+    build:
+      context: .
+      dockerfile: infrastructure/docker/services/Dockerfile
+      args:
+        SERVICE_NAME: dispute-service
+    ports:
+      - '4007:4007'
+    environment:
+      - DATABASE_URL=${DATABASE_URL:-postgresql://pp_user:pp_pass@postgres:5432/partspeddle}
+    depends_on:
+      postgres:
+        condition: service_healthy
 
 volumes:
   postgres_data:
   redis_data:
   typesense_data:
-  localstack_data:
+  s3_data:

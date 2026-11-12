@@ -3,11 +3,7 @@ import { ZodError } from 'zod';
 import type { Logger } from '@partspeddle/logger';
 
 export function errorHandler(logger: Logger) {
-  return function handler(
-    error: FastifyError,
-    request: FastifyRequest,
-    reply: FastifyReply,
-  ) {
+  return function handler(error: FastifyError, request: FastifyRequest, reply: FastifyReply) {
     // Zod validation errors
     if (error instanceof ZodError) {
       return reply.status(400).send({
@@ -34,10 +30,7 @@ export function errorHandler(logger: Logger) {
     }
 
     // 5xx — log and redact
-    logger.error(
-      { err: error, requestId: request.id, url: request.url },
-      'Unhandled error',
-    );
+    logger.error({ err: error, requestId: request.id, url: request.url }, 'Unhandled error');
 
     return reply.status(500).send({
       error: 'Internal server error',

@@ -1,0 +1,173 @@
+import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import Fastify, { type FastifyInstance } from 'fastify';
+import {
+  serializerCompiler,
+  validatorCompiler,
+  type ZodTypeProvider,
+} from 'fastify-type-provider-zod';
+import { signAccessToken } from '@partspeddle/auth';
+import { addressRoutes } from '../src/routes/addresses';
+import { savedVehicleRoutes } from '../src/routes/saved-vehicles';
+
+const JWT_SECRET = 'test-secret-that-is-at-least-32-chars-long';
+
+/** Minimal in-memory stand-in for the Prisma models the routes touch. */
+function fakePrisma() {
+  const addresses: any[] = [];
+  const vehicles: any[] = [];
+  const profiles = new Map<string, { id: string }>();
+  profiles.set('user-1', { id: 'profile-1' });
+
+  return {
+    buyerProfile: {
+      async findUnique({ where }: any) {
+        return profiles.get(where.userId) ?? null;
+      },
+    },
+    address: {
+      async create({ data }: any) {
+        const row = { id: `addr-${addresses.length + 1}`, ...data };
+        addresses.push(row);
+        return row;
+      },
+    },
+    savedVehicle: {
+      async create({ data }: any) {
+        const row = { id: `veh-${vehicles.length + 1}`, ...data };
+        vehicles.push(row);
+        return row;
+      },
+    },
+  };
+}
+
+let app: FastifyInstance;
+let token: string;
+
+beforeAll(async () => {
+  process.env.JWT_SECRET = JWT_SECRET;
+  process.env.ALLOW_HEADER_AUTH = '0';
+
+  app = Fastify({
+    logger: false,
+  }).withTypeProvider<ZodTypeProvider>() as unknown as FastifyInstance;
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+  app.decorate('prisma', fakePrisma());
+  app.decorate('logger', { info() {}, warn() {}, error() {}, debug() {} });
+
+  await app.register(addressRoutes, { prefix: '/api/v1/addresses' });
+  await app.register(savedVehicleRoutes, { prefix: '/api/v1/saved-vehicles' });
+
+  token = (
+    await signAccessToken(
+      { sub: 'user-1', email: 'buyer@example.com', role: 'BUYER', country: 'US' },
+      { secret: JWT_SECRET, issuer: 'partspeddle', accessTokenTtl: '15m', refreshTokenTtl: '7d' },
+    )
+  ).token;
+});
+
+afterAll(async () => {
+  await app.close();
+});
+
+describe('user-service auth', () => {
+  it('rejects requests without a bearer token', async () => {
+    const res = await app.inject({ method: 'POST', url: '/api/v1/addresses', payload: {} });
+    expect(res.statusCode).toBe(401);
+    expect(res.json().code).toBe('UNAUTHORIZED');
+  });
+
+  it('rejects a forged bearer token', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { authorization: 'Bearer not-a-real-jwt' },
+      payload: {},
+    });
+    expect(res.statusCode).toBe(401);
+  });
+
+  it('ignores the spoofable x-user-id header when header auth is disabled', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { 'x-user-id': 'attacker' },
+      payload: {},
+    });
+    expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('POST /api/v1/addresses', () => {
+  const validAddress = {
+    label: 'Home',
+    recipientName: 'Juan García',
+    line1: '123 Main Street',
+    city: 'San Diego',
+    state: 'CA',
+    postalCode: '92101',
+    country: 'US',
+  };
+
+  it('creates an address for the authenticated buyer', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { authorization: `Bearer ${token}` },
+      payload: validAddress,
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().buyerProfileId).toBe('profile-1');
+    expect(res.json().label).toBe('Home');
+  });
+
+  it('rejects an invalid payload with a validation error', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { ...validAddress, country: 'FR' },
+    });
+
+    expect(res.statusCode).toBe(400);
+  });
+});
+
+describe('POST /api/v1/saved-vehicles', () => {
+  it('creates a saved vehicle for the authenticated buyer', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/saved-vehicles',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        label: 'My truck',
+        make: 'Toyota',
+        model: 'Tacoma',
+        year: 2019,
+      },
+    });
+
+    expect(res.statusCode).toBe(201);
+    expect(res.json().make).toBe('Toyota');
+    expect(res.json().buyerProfileId).toBe('profile-1');
+  });
+
+  it('rejects a VIN with forbidden characters', async () => {
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/saved-vehicles',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        label: 'Bad VIN',
+        make: 'Toyota',
+        model: 'Tacoma',
+        year: 2019,
+        vin: '1HGCM82633A00435I',
+      },
+    });
+
+    expect(res.statusCode).toBe(400);
+  });
+});

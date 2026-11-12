@@ -1,17 +1,9 @@
 import type { FastifyInstance } from 'fastify';
+import { requireAuth } from '../middleware/auth';
 import { AddressSchema } from '@partspeddle/validators';
-import { z } from 'zod';
-
-// TODO: Replace with real auth middleware (will be shared package)
-const requireAuth = async (req: any, reply: any) => {
-  if (!req.headers['x-user-id']) {
-    return reply.status(401).send({ error: 'Unauthorized' });
-  }
-  req.userId = req.headers['x-user-id'];
-};
 
 export async function addressRoutes(app: FastifyInstance) {
-  app.get('/', { preHandler: requireAuth }, async (req: any) => {
+  app.get('/', { preValidation: requireAuth }, async (req: any) => {
     const profile = await app.prisma.buyerProfile.findUnique({
       where: { userId: req.userId },
       include: { addresses: true },
@@ -21,7 +13,7 @@ export async function addressRoutes(app: FastifyInstance) {
 
   app.post(
     '/',
-    { preHandler: requireAuth, schema: { body: AddressSchema } },
+    { preValidation: requireAuth, schema: { body: AddressSchema } },
     async (req: any, reply) => {
       const profile = await app.prisma.buyerProfile.findUnique({
         where: { userId: req.userId },
@@ -31,7 +23,9 @@ export async function addressRoutes(app: FastifyInstance) {
       }
 
       const address = await app.prisma.address.create({
-        data: { ...req.body, buyerProfileId: profile.id },
+        // `userId` is NOT NULL on this model and is not part of the
+        // request body, so it has to come from the token.
+        data: { ...req.body, buyerProfileId: profile.id, userId: req.userId },
       });
       return reply.status(201).send(address);
     },

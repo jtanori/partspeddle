@@ -163,7 +163,9 @@ impl NhtsaImporter {
             r#"
             INSERT INTO vehicles (make, model, year, region)
             VALUES ($1, $2, $3, 'USDM')
-            ON CONFLICT (make, model, year, trim, engine_code) DO NOTHING
+            ON CONFLICT (make, model, year)
+                WHERE trim IS NULL AND engine_code IS NULL
+                DO NOTHING
             "#,
         )
         .bind(make.trim())

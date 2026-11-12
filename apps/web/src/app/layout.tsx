@@ -5,11 +5,7 @@ export const metadata: Metadata = {
   description: 'Find quality OEM auto parts from trusted Mexican junkyards.',
 };
 
-export default function RootLayout({
-  children,
-}: {
-  children: React.ReactNode;
-}) {
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body>{children}</body>

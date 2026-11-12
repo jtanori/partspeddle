@@ -1,6 +1,11 @@
 use axum::{Json, routing::post, Router};
 use serde::{Deserialize, Serialize};
 
+// `origin_city`, `dest_zip` and `weight_kg` are part of the rate-request
+// contract but do not affect the current flat-rate estimate, so they are never
+// read. Keeping them lets clients send the full shape; the quote becomes
+// weight/route dependent once real carrier rates are wired in.
+#[allow(dead_code)]
 #[derive(Deserialize)]
 struct QuoteRequest {
     origin_city: String,

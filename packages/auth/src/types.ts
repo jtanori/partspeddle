@@ -1,5 +1,5 @@
 export interface JwtPayload {
-  sub: string;           // user ID
+  sub: string; // user ID
   email: string;
   role: 'BUYER' | 'SELLER' | 'ADMIN';
   country: 'US' | 'CA' | 'MX';

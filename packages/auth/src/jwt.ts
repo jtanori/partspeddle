@@ -1,9 +1,9 @@
 import { SignJWT, jwtVerify } from 'jose';
-import type { JwtPayload, TokenPair } from './types';
+import type { JwtPayload } from './types';
 
 export interface JwtConfig {
   secret: string;
-  accessTokenTtl: string;  // "15m"
+  accessTokenTtl: string; // "15m"
   refreshTokenTtl: string; // "7d"
   issuer: string;
 }
@@ -36,10 +36,7 @@ export async function signAccessToken(
   return { token, expiresAt };
 }
 
-export async function verifyAccessToken(
-  token: string,
-  config: JwtConfig,
-): Promise<JwtPayload> {
+export async function verifyAccessToken(token: string, config: JwtConfig): Promise<JwtPayload> {
   const secret = new TextEncoder().encode(config.secret);
   const { payload } = await jwtVerify(token, secret, {
     issuer: config.issuer,

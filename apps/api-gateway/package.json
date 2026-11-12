@@ -4,7 +4,7 @@
   "private": true,
   "main": "./src/index.ts",
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "tsx watch --import @partspeddle/config/load-env src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
     "lint": "eslint src",
@@ -14,6 +14,7 @@
   "dependencies": {
     "@fastify/cors": "^9.0.1",
     "@fastify/helmet": "^11.1.1",
+    "@fastify/http-proxy": "^9.5.0",
     "@fastify/rate-limit": "^9.1.0",
     "@partspeddle/config": "workspace:*",
     "@partspeddle/logger": "workspace:*",

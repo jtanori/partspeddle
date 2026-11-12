@@ -1,13 +1,17 @@
 [package]
 name = "pp-errors"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
 
 [dependencies]
-thiserror = "1.0"
-anyhow = "1.0"
-sqlx = { version = "0.7", features = ["postgres", "runtime-tokio", "uuid", "chrono"] }
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-axum = "0.7"
-tracing = "0.1"
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+tracing.workspace = true
+
+# AppError carries `#[from] sqlx::Error` and `#[from] anyhow::Error`; both were
+# used in lib.rs without being declared here, so every crate depending on
+# pp-errors failed to compile.
+sqlx.workspace = true
+anyhow.workspace = true

@@ -3,6 +3,14 @@ name = "image-pipeline"
 version.workspace = true
 edition.workspace = true
 
+[lib]
+name = "image_pipeline"
+path = "src/lib.rs"
+
+[[bin]]
+name = "image-pipeline"
+path = "src/main.rs"
+
 [dependencies]
 pp-errors = { path = "../shared/pp-errors" }
 pp-telemetry = { path = "../shared/pp-telemetry" }
@@ -16,3 +24,6 @@ serde_json.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 dotenvy.workspace = true
+
+# Previously used in main.rs but never declared, so the crate could not build.
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
