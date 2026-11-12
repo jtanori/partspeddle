@@ -11,6 +11,18 @@ import { savedVehicleRoutes } from '../src/routes/saved-vehicles';
 
 const JWT_SECRET = 'test-secret-that-is-at-least-32-chars-long';
 
+/**
+ * Every `create` payload handed to Prisma, in order.
+ *
+ * Issue #2: `Address.userId` and `SavedVehicle.userId` are NOT NULL and are not
+ * part of the request body, so the routes must supply them from the token.
+ * Asserting on the response alone does not prove that — the fake echoes `data`
+ * back, so it still returns 201 and a plausible body when `userId` is dropped.
+ * Capturing the payload is what makes the contract observable.
+ */
+const createArgs: { address: Record<string, unknown>[]; savedVehicle: Record<string, unknown>[] } =
+  { address: [], savedVehicle: [] };
+
 /** Minimal in-memory stand-in for the Prisma models the routes touch. */
 function fakePrisma() {
   const addresses: any[] = [];
@@ -26,6 +38,7 @@ function fakePrisma() {
     },
     address: {
       async create({ data }: any) {
+        createArgs.address.push(data);
         const row = { id: `addr-${addresses.length + 1}`, ...data };
         addresses.push(row);
         return row;
@@ -33,6 +46,7 @@ function fakePrisma() {
     },
     savedVehicle: {
       async create({ data }: any) {
+        createArgs.savedVehicle.push(data);
         const row = { id: `veh-${vehicles.length + 1}`, ...data };
         vehicles.push(row);
         return row;
@@ -133,6 +147,30 @@ describe('POST /api/v1/addresses', () => {
 
     expect(res.statusCode).toBe(400);
   });
+
+  it('persists userId from the token on create (Issue #2)', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { authorization: `Bearer ${token}` },
+      payload: validAddress,
+    });
+
+    const data = createArgs.address.at(-1)!;
+    expect(data.userId).toBe('user-1');
+    expect(data.buyerProfileId).toBe('profile-1');
+  });
+
+  it('takes userId from the token, not the request body', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/addresses',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { ...validAddress, userId: 'attacker-user' },
+    });
+
+    expect(createArgs.address.at(-1)!.userId).toBe('user-1');
+  });
 });
 
 describe('POST /api/v1/saved-vehicles', () => {
@@ -169,5 +207,18 @@ describe('POST /api/v1/saved-vehicles', () => {
     });
 
     expect(res.statusCode).toBe(400);
+  });
+
+  it('persists userId from the token on create (Issue #2)', async () => {
+    await app.inject({
+      method: 'POST',
+      url: '/api/v1/saved-vehicles',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { label: 'My truck', make: 'Toyota', model: 'Tacoma', year: 2019 },
+    });
+
+    const data = createArgs.savedVehicle.at(-1)!;
+    expect(data.userId).toBe('user-1');
+    expect(data.buyerProfileId).toBe('profile-1');
   });
 });
