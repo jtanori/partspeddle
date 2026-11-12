@@ -55,10 +55,16 @@ services:
       TYPESENSE_API_KEY: xyz-change-me
       TYPESENSE_ENABLE_CORS: 'true'
     healthcheck:
-      test: ['CMD', 'wget', '--no-verbose', '--tries=1', '--spider', 'http://localhost:8108/health']
+      # The typesense image is `ubuntu:22.04` + ca-certificates and the
+      # typesense-server binary — it ships NO wget and NO curl, so a
+      # `wget --spider` probe fails with "executable file not found" and the
+      # container reports unhealthy while running perfectly. Bash is in the
+      # base image, and /dev/tcp is a bash builtin, so this needs no binary.
+      test: ['CMD-SHELL', 'timeout 2 bash -c "</dev/tcp/127.0.0.1/8108" || exit 1']
       interval: 10s
       timeout: 5s
       retries: 10
+      start_period: 10s
 
   s3:
     image: localstack/localstack:3.0.0
