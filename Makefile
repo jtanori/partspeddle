@@ -19,7 +19,8 @@ LOAD_ENV = set -a; [ -f .env ] && . ./.env; set +a
 DEPENDENCY_SERVICES := postgres redis typesense s3
 
 .PHONY: help setup env deps-up deps-down deps-wait dev test build-prod deploy-tijuana \
-        search-schema search-reindex fitment-import fitment-seed release-escrow prune-logs clean
+        search-schema search-reindex fitment-import fitment-seed release-escrow prune-logs clean \
+        schema-check check
 
 help:
 	@echo "PartsPeddle — common targets"
@@ -28,6 +29,8 @@ help:
 	@echo "  make test      run turbo tests + cargo tests"
 	@echo "  make deps-up   boot postgres/redis/typesense/s3 and wait for health"
 	@echo "  make deps-down stop the docker dependency stack"
+	@echo "  make schema-check validate schema.prisma offline (no DB, no engine)"
+	@echo "  make check      run schema+format+typecheck+lint+test, reporting ALL failures"
 
 # ─── Bootstrap ────────────────────────────────────────
 env:
@@ -41,9 +44,16 @@ deps-up: env
 deps-down:
 	docker compose down
 
+# Offline schema validation — no Prisma engine download, no database needed.
+schema-check:
+	@node scripts/validate-schema.mjs
+
 setup: env deps-up
 	corepack enable
 	pnpm install
+	@# Validate the schema before Prisma touches the network: this catches
+	@# P1012 errors instantly and locally instead of after an engine download.
+	@node scripts/validate-schema.mjs
 	@$(LOAD_ENV); cd packages/db && pnpm prisma generate
 	@$(LOAD_ENV); cd packages/db && pnpm prisma migrate dev --name init --skip-seed
 	@echo "✅ Setup complete — run 'make dev' to start the stack"
@@ -52,6 +62,25 @@ setup: env deps-up
 # ─── Development ──────────────────────────────────────
 dev:
 	npx turbo dev --parallel
+
+# Everything that can be checked locally without a database. Runs every gate
+# even if an earlier one fails, so a single invocation reports ALL problems
+# rather than stopping at the first.
+check:
+	@fail=0; \
+	echo "── schema ─────────────────────────────────────"; \
+	node scripts/validate-schema.mjs || fail=1; \
+	echo "── format ─────────────────────────────────────"; \
+	pnpm format:check || fail=1; \
+	echo "── typecheck ──────────────────────────────────"; \
+	npx turbo typecheck --continue || fail=1; \
+	echo "── lint ───────────────────────────────────────"; \
+	npx turbo lint --continue || fail=1; \
+	echo "── test ───────────────────────────────────────"; \
+	npx turbo test --continue || fail=1; \
+	echo "───────────────────────────────────────────────"; \
+	if [ $$fail -eq 0 ]; then echo "✅ all local checks passed"; \
+	else echo "❌ some checks failed (see above)"; exit 1; fi
 
 test:
 	npx turbo test
