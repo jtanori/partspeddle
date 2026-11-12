@@ -13,7 +13,7 @@ I say so instead of guessing.
 | Node.js             | 20+        | `node -v`                             |
 | pnpm                | 9.15.0     | `corepack enable pnpm` then `pnpm -v` |
 | Docker + Compose v2 | any recent | `docker compose version`              |
-| Rust                | 1.79+      | `rustc --version`                     |
+| Rust                | 1.99+      | `rustc --version`                     |
 | make                | any        | `make -v`                             |
 
 Rust is only needed if you run the engines (`cargo test`, `make fitment-import`).
