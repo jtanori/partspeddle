@@ -126,3 +126,43 @@ describe('issue #1 — core vehicle & part taxonomy', () => {
     }
   });
 });
+
+describe('issue #1 — migration is safe on a Prisma-created database', () => {
+  const sql = readFileSync(
+    resolve(repoRoot, 'engines/fitment-engine/migrations/20250101000001_initial_schema.sql'),
+    'utf8',
+  );
+
+  it('never creates a table without IF NOT EXISTS', () => {
+    // `make setup` runs `prisma migrate dev` first, which already creates all
+    // six tables. SQLx then runs this migration on boot; an unguarded
+    // CREATE TABLE aborted startup with 'relation "vehicles" already exists'.
+    const unguarded = sql
+      .split('\n')
+      .filter((line) => /^CREATE TABLE (?!IF NOT EXISTS)/.test(line));
+    expect(unguarded).toEqual([]);
+  });
+
+  it('never creates an index without IF NOT EXISTS', () => {
+    const unguarded = sql
+      .split('\n')
+      .filter((line) => /^CREATE (UNIQUE )?INDEX (?!IF NOT EXISTS)/.test(line));
+    expect(unguarded).toEqual([]);
+  });
+
+  it('drops each trigger before recreating it', () => {
+    const triggers = sql.match(/^CREATE TRIGGER (\w+)/gm) ?? [];
+    expect(triggers.length).toBeGreaterThan(0);
+    for (const line of triggers) {
+      const name = line.replace('CREATE TRIGGER ', '');
+      expect(sql).toContain(`DROP TRIGGER IF EXISTS ${name}`);
+    }
+  });
+
+  it('declares the partial unique index the NHTSA upsert depends on', () => {
+    // Prisma cannot express a partial index, so the ON CONFLICT clause in
+    // nhtsa.rs fails without this.
+    expect(sql).toContain('uq_vehicles_ymm_no_variant');
+    expect(sql).toMatch(/WHERE trim IS NULL AND engine_code IS NULL/);
+  });
+});

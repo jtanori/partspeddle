@@ -72,6 +72,18 @@ pub async fn get_compatible_vehicles(
 ) -> AppResult<Json<serde_json::Value>> {
     let normalized = normalize_part_number(&part_number);
 
+    // An unknown part must 404, not report "this part fits nothing". The INNER
+    // JOIN alone cannot tell those apart: both yield zero rows.
+    let exists: Option<(Uuid,)> =
+        sqlx::query_as("SELECT id FROM oem_parts WHERE part_number_normalized = $1")
+            .bind(&normalized)
+            .fetch_optional(&state.pool)
+            .await?;
+
+    if exists.is_none() {
+        return Err(AppError::NotFound(format!("Part {part_number}")));
+    }
+
     let vehicles: Vec<CompatibleVehicle> = sqlx::query_as(
         r#"
         SELECT
@@ -101,7 +113,7 @@ pub async fn get_compatible_vehicles(
 
 /// `52119-0R050` -> `521190R050`, matching `import_inventory`'s normalisation so
 /// lookups and stored rows agree.
-fn normalize_part_number(raw: &str) -> String {
+pub(crate) fn normalize_part_number(raw: &str) -> String {
     raw.chars()
         .filter(|c| !matches!(c, '-' | ' ' | '.' | '_' | '/'))
         .collect::<String>()

@@ -48,7 +48,8 @@ describe('fitment schema parity check', () => {
     const ddl = readFileSync(ddlPath, 'utf8');
     const { output } = run();
     for (const table of ['vehicles', 'part_categories', 'oem_parts', 'fitment']) {
-      expect(ddl).toContain(`CREATE TABLE ${table} (`);
+      // `IF NOT EXISTS` is optional: the migration is idempotent.
+      expect(ddl).toMatch(new RegExp(`CREATE TABLE (?:IF NOT EXISTS )?${table} \\(`));
       expect(output).toContain(`-> ${table}`);
     }
   });

@@ -30,10 +30,7 @@ async fn main() -> Result<()> {
     sqlx::migrate!("./migrations").run(&pool).await?;
     tracing::info!("Migrations applied");
 
-    let state = AppState {
-        pool,
-        config: config.clone(),
-    };
+    let state = AppState { pool };
 
     let app = Router::new()
         .route("/health", get(health))
@@ -55,8 +52,10 @@ async fn health() -> impl axum::response::IntoResponse {
     pp_http::health_check("fitment-engine").await
 }
 
+/// `config` was a field here but no handler ever read it, which fails
+/// `clippy -D warnings`. The values a handler actually needs are already
+/// reachable: the pool is the state, and the port is consumed at bind time.
 #[derive(Clone)]
 pub struct AppState {
     pub pool: sqlx::PgPool,
-    pub config: Config,
 }

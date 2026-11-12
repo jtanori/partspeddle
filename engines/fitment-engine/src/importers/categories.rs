@@ -124,26 +124,40 @@ impl CategoryImporter {
 
         // Two-pass: first insert parents, then children
         for cat in CORE_CATEGORIES.iter().filter(|c| c.parent_slug.is_none()) {
-            self.insert_category(cat, None).await?;
-            stats.inserted += 1;
+            Self::count(&mut stats, self.insert_category(cat, None).await?);
         }
 
         for cat in CORE_CATEGORIES.iter().filter(|c| c.parent_slug.is_some()) {
             let parent_id = self.find_by_slug(cat.parent_slug.unwrap()).await?;
-            self.insert_category(cat, parent_id).await?;
-            stats.inserted += 1;
+            Self::count(&mut stats, self.insert_category(cat, parent_id).await?);
         }
 
-        tracing::info!(?stats, "Category seed complete");
+        // Field-by-field: `?stats` alone does not count as reading the fields.
+        tracing::info!(
+            inserted = stats.inserted,
+            updated = stats.updated,
+            "Category seed complete"
+        );
         Ok(stats)
     }
 
+    fn count(stats: &mut SeedStats, inserted: bool) {
+        if inserted {
+            stats.inserted += 1;
+        } else {
+            stats.updated += 1;
+        }
+    }
+
+    /// Returns `true` if the row was created, `false` if an existing row was
+    /// updated. `xmax = 0` is the standard way to tell an INSERT from the
+    /// UPDATE arm of `ON CONFLICT DO UPDATE`.
     async fn insert_category(
         &self,
         cat: &CategoryDef,
         parent_id: Option<uuid::Uuid>,
-    ) -> Result<()> {
-        sqlx::query(
+    ) -> Result<bool> {
+        let row: (bool,) = sqlx::query_as(
             r#"
             INSERT INTO part_categories (id, name_en, name_es, slug, system, parent_id, aliases)
             VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -153,6 +167,7 @@ impl CategoryImporter {
                 system = EXCLUDED.system,
                 parent_id = EXCLUDED.parent_id,
                 aliases = EXCLUDED.aliases
+            RETURNING (xmax = 0) AS inserted
             "#,
         )
         // The id is generated here rather than by the database. `@default(uuid())`
@@ -165,10 +180,10 @@ impl CategoryImporter {
         .bind(cat.system)
         .bind(parent_id)
         .bind(cat.aliases.iter().map(|s| s.to_string()).collect::<Vec<_>>())
-        .execute(&self.pool)
+        .fetch_one(&self.pool)
         .await?;
 
-        Ok(())
+        Ok(row.0)
     }
 
     async fn find_by_slug(&self, slug: &str) -> Result<Option<uuid::Uuid>> {

@@ -1,27 +1,20 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
-pub struct OemPart {
-    pub id: Uuid,
-    pub part_number: String,
-    pub part_number_normalized: String,
-    pub manufacturer: Option<String>,
-    pub category_id: Option<Uuid>,
-    pub description: Option<String>,
-    pub specifications: Option<serde_json::Value>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
-}
-
+/// The part taxonomy row, in both languages.
+///
+/// Issue #1 replaced the single `name` column with `name_en` / `name_es`.
+/// Declaring `name: String` here would decode-fail at runtime with
+/// `ColumnNotFound("name")`, so this struct is the one the category route
+/// returns rather than a second, divergent projection.
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct PartCategory {
     pub id: Uuid,
-    pub name: String,
-    pub parent_id: Option<Uuid>,
     pub slug: String,
+    pub name_en: String,
+    pub name_es: String,
     pub system: Option<String>,
+    pub parent_id: Option<Uuid>,
     pub aliases: Vec<String>,
 }
