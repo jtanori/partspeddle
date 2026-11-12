@@ -7,7 +7,10 @@ import { checkProhibited } from '../lib/prohibited';
 export async function checkoutRoutes(fastify: FastifyInstance) {
   fastify.post('/create-intent', async (request, reply) => {
     const { listingId } = request.body as { listingId: string };
-    const userId = (request as any).user.id;
+    const userId = request.userId;
+    if (!userId) {
+      return reply.code(401).send({ error: 'Unauthorized', code: 'UNAUTHORIZED' });
+    }
 
     // 1. Get Listing, Seller Fee, and HTS
     const listing = await prisma.listing.findUnique({

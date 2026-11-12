@@ -139,6 +139,9 @@ importers:
       '@node-rs/argon2':
         specifier: ^1.8.3
         version: 1.8.3
+      fastify:
+        specifier: ^4.27.0
+        version: 4.29.1
       jose:
         specifier: ^5.4.0
         version: 5.10.0
@@ -146,6 +149,9 @@ importers:
         specifier: ^3.23.0
         version: 3.25.76
     devDependencies:
+      '@types/node':
+        specifier: ^20.14.0
+        version: 20.19.43
       typescript:
         specifier: ^5.4.0
         version: 5.9.3
@@ -173,9 +179,18 @@ importers:
 
   packages/config:
     dependencies:
+      '@fastify/cors':
+        specifier: ^9.0.1
+        version: 9.0.1
+      '@fastify/helmet':
+        specifier: ^11.1.1
+        version: 11.1.1
       dotenv:
         specifier: ^16.4.5
         version: 16.6.1
+      fastify:
+        specifier: ^4.27.0
+        version: 4.29.1
       zod:
         specifier: ^3.23.0
         version: 3.25.76
@@ -368,6 +383,9 @@ importers:
 
   services/dispute-service:
     dependencies:
+      '@partspeddle/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@partspeddle/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -408,6 +426,9 @@ importers:
 
   services/listing-service:
     dependencies:
+      '@partspeddle/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@partspeddle/catalog':
         specifier: workspace:*
         version: link:../../packages/catalog
@@ -445,6 +466,9 @@ importers:
 
   services/order-service:
     dependencies:
+      '@partspeddle/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@partspeddle/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -476,6 +500,9 @@ importers:
 
   services/payment-service:
     dependencies:
+      '@partspeddle/auth':
+        specifier: workspace:*
+        version: link:../../packages/auth
       '@partspeddle/config':
         specifier: workspace:*
         version: link:../../packages/config
@@ -6571,7 +6598,7 @@ snapshots:
       eslint: 8.57.1
       eslint-import-resolver-node: 0.3.10
       eslint-import-resolver-typescript: 3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1)
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1)
       eslint-plugin-jsx-a11y: 6.10.2(eslint@8.57.1)
       eslint-plugin-react: 7.37.5(eslint@8.57.1)
       eslint-plugin-react-hooks: 5.0.0-canary-7118f5dd7-20230705(eslint@8.57.1)
@@ -6601,7 +6628,7 @@ snapshots:
       tinyglobby: 0.2.17
       unrs-resolver: 1.13.0
     optionalDependencies:
-      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1)
+      eslint-plugin-import: 2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -6616,7 +6643,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1)(eslint@8.57.1):
+  eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.2.0(eslint@8.57.1)(typescript@5.9.3))(eslint-import-resolver-typescript@3.10.1(eslint-plugin-import@2.32.0(@typescript-eslint/parser@7.18.0(eslint@8.57.1)(typescript@5.9.3))(eslint@8.57.1))(eslint@8.57.1))(eslint@8.57.1):
     dependencies:
       '@rtsao/scc': 1.1.0
       array-includes: 3.2.0
