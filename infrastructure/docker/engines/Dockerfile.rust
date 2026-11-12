@@ -7,7 +7,7 @@
 #     --build-arg ENGINE_NAME=censor-engine .
 
 # ─── planner: cache dependency compilation separately ─────────────
-FROM rust:1.79-slim-bookworm AS planner
+FROM rust:1.99.1-slim-bookworm AS planner
 WORKDIR /app
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY engines ./engines
