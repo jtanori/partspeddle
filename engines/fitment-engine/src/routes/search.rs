@@ -12,17 +12,18 @@ use axum::{
 use pp_errors::AppResult;
 use serde::{Deserialize, Serialize};
 use sqlx::FromRow;
-use uuid::Uuid;
 
 use crate::AppState;
 
-#[derive(Debug, Deserialize)]
+// `Serialize` is required: `SearchResponse` embeds this struct, and a struct
+// cannot derive `Serialize` if a field's type does not implement it.
+#[derive(Debug, Deserialize, Serialize)]
 pub struct SearchQuery {
     pub q: Option<String>,
     pub category: Option<String>,
     pub make: Option<String>,
     pub model: Option<String>,
-    pub year: Option<i16>,
+    pub year: Option<i32>,
     pub trim: Option<String>,
     #[serde(default = "default_limit")]
     pub limit: i64,
@@ -32,18 +33,28 @@ fn default_limit() -> i64 {
     50
 }
 
+/// One row of the fitment search join.
+///
+/// Column types follow the real schema (see `models/vehicle.rs`):
+/// `oem_parts.id` / `vehicles.id` / `fitment.id` are TEXT, `vehicles.year` is
+/// INTEGER, and `fitment.confidence` is DOUBLE PRECISION. Declaring them as
+/// Uuid / i16 / Decimal caused:
+///
+///     the trait bound `Decimal: sqlx::Decode<'_, Postgres>` is not satisfied
+///
+/// because a DOUBLE PRECISION column can never decode into `Decimal`.
 #[derive(Debug, Serialize, FromRow)]
 pub struct SearchResult {
-    pub part_id: Uuid,
+    pub part_id: String,
     pub part_number: String,
     pub manufacturer: Option<String>,
     pub category_name: Option<String>,
-    pub vehicle_id: Uuid,
+    pub vehicle_id: String,
     pub make: String,
     pub model: String,
-    pub year: i16,
+    pub year: i32,
     pub trim: Option<String>,
-    pub confidence: rust_decimal::Decimal,
+    pub confidence: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -79,7 +90,7 @@ pub async fn search(
             ($1::text IS NULL OR pc.slug = $1 OR $1 = ANY(pc.aliases))
             AND ($2::text IS NULL OR v.make ILIKE $2)
             AND ($3::text IS NULL OR v.model ILIKE $3)
-            AND ($4::int2 IS NULL OR v.year = $4)
+            AND ($4::int4 IS NULL OR v.year = $4)
             AND ($5::text IS NULL OR v.trim ILIKE $5)
         ORDER BY f.confidence DESC, v.year DESC
         LIMIT $6

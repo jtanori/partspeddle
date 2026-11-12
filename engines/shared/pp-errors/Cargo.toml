@@ -9,3 +9,9 @@ serde.workspace = true
 serde_json.workspace = true
 axum.workspace = true
 tracing.workspace = true
+
+# AppError carries `#[from] sqlx::Error` and `#[from] anyhow::Error`; both were
+# used in lib.rs without being declared here, so every crate depending on
+# pp-errors failed to compile.
+sqlx.workspace = true
+anyhow.workspace = true

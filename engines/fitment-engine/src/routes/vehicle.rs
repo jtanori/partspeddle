@@ -3,21 +3,20 @@ use axum::{
     Json,
 };
 use pp_errors::{AppError, AppResult};
-use uuid::Uuid;
 
 use crate::{models::vehicle::Vehicle, AppState};
 
+/// `vehicles.id` is TEXT in the schema, not uuid, so the path segment is
+/// passed through as a string rather than parsed into a `Uuid`.
 pub async fn get_vehicle(
     State(state): State<AppState>,
-    Path(id): Path<Uuid>,
+    Path(id): Path<String>,
 ) -> AppResult<Json<Vehicle>> {
-    let vehicle = sqlx::query_as::<_, Vehicle>(
-        "SELECT * FROM vehicles WHERE id = $1"
-    )
-    .bind(id)
-    .fetch_optional(&state.pool)
-    .await?
-    .ok_or_else(|| AppError::NotFound(format!("Vehicle {}", id)))?;
+    let vehicle = sqlx::query_as::<_, Vehicle>("SELECT * FROM vehicles WHERE id = $1")
+        .bind(&id)
+        .fetch_optional(&state.pool)
+        .await?
+        .ok_or_else(|| AppError::NotFound(format!("Vehicle {id}")))?;
 
     Ok(Json(vehicle))
 }
