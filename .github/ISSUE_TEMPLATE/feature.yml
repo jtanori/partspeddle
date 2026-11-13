@@ -86,7 +86,7 @@ body:
         **Blocking prerequisites:**
         - Depends on #1 — monorepo and Docker bootstrap.
         - Depends on #3 — NHTSA vehicle ingestion and `vehicles` data.
-        - Requires migrations applied via `make setup`.
+        - Requires migrations applied via `pnpm install --ignore-scripts --frozen-lockfile` and a database.
 
         **Related / coordinating issues:**
         - Related to #7 — search indexer consumes created listings.
@@ -147,8 +147,8 @@ body:
         - [ ] Independent plan posted or recorded.
         - [ ] Drift checked against the issue's planned changes.
         - [ ] Tests specified below exist and pass.
-        - [ ] `make setup` works from a clean state.
-        - [ ] `make dev` starts the touched runtime path.
+        - [ ] `pnpm install --ignore-scripts --frozen-lockfile` works from a clean state.
+        - [ ] `pnpm dev` starts the touched runtime path.
         - [ ] Typecheck/lint/build passes for touched TS packages.
         - [ ] `cargo check --workspace` passes for touched Rust code.
         - [ ] Manual smoke test evidence attached to PR.
@@ -175,7 +175,7 @@ body:
         - Re-running the same import is idempotent.
 
         **Manual verification:**
-        1. Run `make setup`.
+        1. Run `pnpm install --ignore-scripts --frozen-lockfile`.
         2. Run the feature command against sample data.
         3. Inspect DB rows.
         4. Re-run to prove idempotency.
