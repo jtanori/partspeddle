@@ -91,6 +91,11 @@ REMOTE_TIP="$(git rev-parse "origin/$BRANCH" 2>/dev/null)" || die "origin/$BRANC
 
 CURRENT="$(git rev-parse --abbrev-ref HEAD)"
 if [ "$CURRENT" != "$BRANCH" ]; then
+  if [ "${ALLOW_SWITCH:-0}" != "1" ]; then
+    printf '  \033[33m– SKIP\033[0m on %s, issue wants %s. Re-run with ALLOW_SWITCH=1 to switch.\n' "$CURRENT" "$BRANCH"
+    printf '\n\033[31m✘ not verified on the intended branch\033[0m\n'
+    exit 1
+  fi
   git switch --quiet "$BRANCH" 2>/dev/null \
     || git switch --quiet --track -c "$BRANCH" "origin/$BRANCH" \
     || die "cannot switch to $BRANCH"

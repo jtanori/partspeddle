@@ -56,11 +56,24 @@ run_block() { # <block> <body> <output-file>
 
 echo "▸ pr_guard"
 
+# The real PR #17 body, not a synthetic string. This is the case that defeated
+# the first version of the contradiction check: "closes **#2 only**" carried
+# markdown emphasis, and the no-close decision had no literal marker line.
+run_block 1 "$(cat scripts/fixtures/pr17-body.md)" "$TMP/pr17.out"
+check "real PR #17 contradiction is caught" "$TMP/pr17.out" yes "both closes issues and says it does not"
+
+# The unfilled template must not look like a decision. Its HTML placeholder used
+# to contain the literal 'does-not-close', which made the check vacuous.
+run_block 1 "$(cat .github/pull_request_template.md)" "$TMP/tmpl.out"
+check "unfilled template does not read as a no-close decision" "$TMP/tmpl.out" no "both closes issues and says it does not"
+check "unfilled template is flagged as undecided" "$TMP/tmpl.out" yes "declares neither a closing keyword"
+
 cat >"$TMP/good.md" <<'MD'
 ## 🔗 Issue
 Closes #42
+**Closing decision:** closes #42, DoD evidenced below
+## 📐 Independent Plan vs Issue Plan
 ## 🧾 Evidence Provenance
-| claim | label |
 | a | EXECUTED |
 | b | DERIVED |
 | c | NOT RUN |
@@ -71,23 +84,21 @@ negative control: revert -> fails
 ## 🚫 Anti-Scope Compliance
 MD
 run_block 1 "$(cat "$TMP/good.md")" "$TMP/pr-good.out"
-check "compliant PR emits no missing-provenance warning" "$TMP/pr-good.out" no "no 'EXECUTED' label found"
-check "compliant PR emits no closing warning" "$TMP/pr-good.out" no "declares neither a closing keyword"
+check "compliant PR emits zero warnings" "$TMP/pr-good.out" no "::warning::"
 
-# Negative control 1: strip a provenance label.
 grep -v 'NOT RUN' "$TMP/good.md" >"$TMP/no-provenance.md"
 run_block 1 "$(cat "$TMP/no-provenance.md")" "$TMP/pr-prov.out"
 check "missing NOT RUN label is caught" "$TMP/pr-prov.out" yes "no 'NOT RUN' label found"
 
-# Negative control 2: no closing keyword and no decision.
-printf '## ✅ Definition of Done\n' >"$TMP/bare.md"
-run_block 1 "$(cat "$TMP/bare.md")" "$TMP/pr-bare.out"
-check "undefined closing decision is caught" "$TMP/pr-bare.out" yes "declares neither a closing keyword"
+# A PR that references several issues but closes none must NOT trigger the
+# per-issue evidence warning: that branch is unreachable by design.
+printf 'References #7 and #14 and #20.\n\nThis does not close any of them.\n' >"$TMP/multi-ref.md"
+run_block 1 "$(cat "$TMP/multi-ref.md")" "$TMP/pr-multi.out"
+check "multi-reference without closing does not demand per-issue evidence" "$TMP/pr-multi.out" no "per-issue evidence"
 
-# Negative control 3: contradiction — closes and says it does not.
-printf 'Closes #7\n\n**Closing decision:** does-not-close\n' >"$TMP/both.md"
-run_block 1 "$(cat "$TMP/both.md")" "$TMP/pr-both.out"
-check "contradictory closing decision is caught" "$TMP/pr-both.out" yes "both closes issues and says it does not"
+printf 'Closes #7 and Closes #14\n' >"$TMP/multi-close.md"
+run_block 1 "$(cat "$TMP/multi-close.md")" "$TMP/pr-multi2.out"
+check "multi-issue close does demand per-issue evidence" "$TMP/pr-multi2.out" yes "per-issue evidence"
 
 echo "▸ issue_guard"
 

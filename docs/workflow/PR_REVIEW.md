@@ -63,7 +63,7 @@ Reviewer should pull the branch and run:
 ```bash
 make setup
 make dev
-make test
+pnpm test
 ```
 
 Then execute the issue's manual verification steps.
@@ -79,3 +79,23 @@ Workflow Guard warnings do not block merge. However, reviewers should treat repe
 A third request-for-changes stops the review. Fill in
 `docs/workflow/RETROSPECTIVE_TEMPLATE.md` instead of starting a fourth round, and
 use its findings to change the issue template or a gate.
+
+## Evidence rules (R1–R4)
+
+**R1 — Provenance.** Every evidence block is labelled `EXECUTED`, `DERIVED` or
+`NOT RUN`. A reviewer must be able to tell, without asking, whether the author
+ran the thing.
+
+**R2 — Discriminating power.** Evidence must be able to come out the other way.
+For each fix, the reviewer asks: _what output would this have produced if the
+fix were absent?_ If the answer is "the same output", the evidence discriminates
+nothing.
+
+**R3 — Reachability.** Claims about endpoints or screens must state how they were
+reached (URL, click path, command). A unit-tested handler does not prove the
+route is mounted — see Issue #19.
+
+**R4 — Guards self-test.** A guard, check or grep must be shown failing on input
+that should trip it. `scripts/guard-selftest.sh` exists for this reason, and its
+fixtures must include real historical inputs (e.g. the PR #17 body), not only
+synthetic ones that the author wrote to match their own regex.

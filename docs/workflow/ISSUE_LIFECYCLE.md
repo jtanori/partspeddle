@@ -43,7 +43,18 @@ An issue is ready only when:
 Before writing code:
 
 - Read the Dependencies section.
-- Verify every blocking issue is merged/verified.
+  Do not trust issue state. Prove the dependency is in your branch's history:
+
+```bash
+git fetch origin
+git merge-base --is-ancestor <dependency-merge-sha> HEAD && echo "dependency SATISFIED" || echo "dependency MISSING"
+```
+
+Negative control (do this once, and re-do it whenever you change the check):
+a nonexistent SHA exits **128** ("no such object"), which is _not_ the same as
+"not an ancestor" (exit **1**). Build a real non-ancestor with
+`git commit-tree $(git rev-parse HEAD^{tree}) -p HEAD -m control`.
+
 - Verify migrations, services, env vars, and sample data exist.
 - If blocked, add `blocked:deps`, comment `Blocked by #N`, and stop.
 

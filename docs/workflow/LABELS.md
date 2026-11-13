@@ -1,6 +1,6 @@
 # 🏷 Labels
 
-**Last reconciled:** 2026-11-12, against `gh label list --limit 100`.
+**Last reconciled:** 2026-11-12, against `gh label list --limit 100`. Re-check before citing: `domain:auth` was created after the first pass and the first pass therefore listed it as missing.
 
 The previous version of this document named labels that do not exist. An agent
 following it would attach a label, get a failure, and either stop or invent a

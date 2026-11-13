@@ -24,54 +24,67 @@ jobs:
         run: |
           echo "::notice::Workflow Guard is advisory. Warnings do not block merge."
 
-          # Either close something, or say explicitly that you are not. A PR that
-          # silently closes nothing used to read as a failure; a PR that silently
-          # closes something used to read as a success. Both were unverified.
-          has_close="$(printf '%s' "$PR_BODY" | grep -cE '(Closes|Fixes|Resolves) #[0-9]+' || true)"
-          has_noclose="$(printf '%s' "$PR_BODY" | grep -ciE 'closing decision:.*(does-not-close|no-close|deliberately)' || true)"
+          # Normalise before matching. Two defects made the previous version
+          # unable to fail on real input:
+          #   1. markdown emphasis: "closes **#2 only**" never matched a
+          #      'closes #N' regex, so a body that both closed and did not close
+          #      produced no contradiction warning;
+          #   2. the PR template's own HTML placeholder contained the literal
+          #      token 'does-not-close', so an *unfilled* template looked like a
+          #      deliberate decision.
+          # Strip comments, then strip emphasis, then match.
+          CLEAN="$(printf '%s' "$PR_BODY" | perl -0777 -pe 's/<!--.*?-->//gs; s/[*_`~>]//g')"
+
+          has_close="$(printf '%s' "$CLEAN" | grep -ciE '(closes|fixes|resolves)[^\n]{0,40}#[0-9]+' || true)"
+          has_noclose="$(printf '%s' "$CLEAN" | grep -ciE '(does not close|does-not-close|not closing|no-close|stays open|remains open)' || true)"
+
           if [ "${has_close:-0}" -eq 0 ] && [ "${has_noclose:-0}" -eq 0 ]; then
-            echo "::warning::PR body declares neither a closing keyword nor a 'does-not-close' decision."
+            echo "::warning::PR body declares neither a closing keyword nor a 'does not close' decision."
           fi
           if [ "${has_close:-0}" -gt 0 ] && [ "${has_noclose:-0}" -gt 0 ]; then
             echo "::warning::PR body both closes issues and says it does not. Resolve the contradiction."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
             echo "::warning::PR body is missing the Independent Plan vs Issue Plan alignment section."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## ✅ Definition of Done'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## ✅ Definition of Done'; then
             echo "::warning::PR body is missing the Definition of Done checklist."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🧪 Test Evidence'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🧪 Test Evidence'; then
             echo "::warning::PR body is missing Test Evidence. Paste actual command output."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🖥 Manual Verification'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🖥 Manual Verification'; then
             echo "::warning::PR body is missing Manual Verification evidence."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🚫 Anti-Scope Compliance'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🚫 Anti-Scope Compliance'; then
             echo "::warning::PR body is missing Anti-Scope Compliance."
           fi
 
-          # Every evidence block must be labelled. Unlabelled evidence reads as
-          # executed even when it was derived from reading code.
+          # Provenance labels.
           for label in 'EXECUTED' 'DERIVED' 'NOT RUN'; do
-            if ! printf '%s' "$PR_BODY" | grep -qF "$label"; then
+            if ! printf '%s' "$CLEAN" | grep -qF "$label"; then
               echo "::warning::Evidence provenance: no '$label' label found. See the provenance table in the PR template."
             fi
           done
 
-          if ! printf '%s' "$PR_BODY" | grep -qiE 'negative control|revert ->'; then
+          if ! printf '%s' "$CLEAN" | grep -qiE 'negative control|revert ->'; then
             echo "::warning::No negative control shown. A test never observed failing is not evidence."
           fi
 
-          issue_count="$(printf '%s' "$PR_BODY" | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
-          if [ "${issue_count:-0}" -gt 1 ]; then
-            if ! printf '%s' "$PR_BODY" | grep -qF 'per-issue evidence'; then
-              echo "::warning::This PR references multiple issues. Include per-issue evidence for every issue before merge."
+          # Per-issue evidence is only meaningful when the PR closes something.
+          # Warning on a PR that explicitly closes nothing was the unreachable
+          # branch of this check.
+          if [ "${has_close:-0}" -gt 0 ]; then
+            issue_count="$(printf '%s' "$CLEAN" | grep -oiE 'closes[^\n]{0,40}#[0-9]+' | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
+            if [ "${issue_count:-0}" -gt 1 ]; then
+              if ! printf '%s' "$CLEAN" | grep -qF 'per-issue evidence'; then
+                echo "::warning::This PR closes multiple issues. Include per-issue evidence for every issue before merge."
+              fi
             fi
           fi
 

@@ -11,7 +11,7 @@ deliberately not closing anything.
 
 Closes #<number>
 
-**Closing decision:** <!-- closes / does-not-close, and why -->
+**Closing decision:** <!-- state it plainly: which issue, if any, and why -->
 
 ## 📐 Independent Plan vs Issue Plan — Alignment Check
 
@@ -55,12 +55,13 @@ Copy the issue's DoD checklist here and tick each item with evidence.
 Paste actual command output. Do not write only "tests pass".
 
 ```bash
-make setup
-make test
-cargo check --workspace
-pnpm typecheck
+pnpm format:check
 pnpm lint
-pnpm --filter @partspeddle/auth-service test:bdd
+pnpm typecheck
+pnpm test
+pnpm exec turbo run test:bdd --force
+./scripts/guard-selftest.sh
+./scripts/verify-issue.sh <issue>
 ```
 
 **Negative controls.** For each behavioural fix, show the suite failing when the
