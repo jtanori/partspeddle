@@ -7,6 +7,12 @@
 #   ./scripts/verify-issue.sh 18 --suite 'pnpm --filter @partspeddle/auth-service test:bdd'
 #   SKIP_GATES=1 ./scripts/verify-issue.sh 18      # skip format/typecheck/lint/test
 #   BODY_FILE=/tmp/issue.md ./scripts/verify-issue.sh 18   # offline / parser testing
+#   ./scripts/verify-issue.sh 18 --trust-issue-suites  # explicit noninteractive trust
+#
+# Issue suites are UNTRUSTED commands, not a sandbox. Review the exact list and
+# its sources before granting trust. Passing --trust-issue-suites is an explicit
+# decision to run any executable and arguments the issue author specifies.
+# Commands are whitespace-separated; shell syntax and quoting are not supported.
 #
 # The issue body carries a machine-readable block (see the README section at the
 # bottom of this file). No comment, no extra file: the block travels with the
@@ -23,9 +29,11 @@ set -uo pipefail
 ISSUE="${1:-}"
 shift || true
 EXTRA_SUITES=()
+TRUST_ISSUE_SUITES=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --suite) EXTRA_SUITES+=("$2"); shift 2 ;;
+    --suite) [ $# -ge 2 ] || { echo "--suite requires an argument" >&2; exit 2; }; EXTRA_SUITES+=("$2"); shift 2 ;;
+    --trust-issue-suites) TRUST_ISSUE_SUITES=1; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -129,10 +137,34 @@ fi
 
 # ── 5. The issue's own suites ─────────────────────────────────────────────────
 step "issue-#$ISSUE suites"
+printf '  Issue text can specify arbitrary executables and arguments. Review before approving:\n'
+for suite in "${SUITES[@]}"; do printf '  → %s\n' "$suite"; done
+
+# Reject shell syntax before granting or asking for trust. No expansion or shell
+# interpretation occurs. This is not an executable allowlist or a sandbox.
+unsafe=0
 for suite in "${SUITES[@]}"; do
-  [ -n "$suite" ] || continue
+  if [ -z "$suite" ] || [[ ! "$suite" =~ ^[a-zA-Z0-9_./:@+=,%\ -]+$ ]]; then
+    no "unsupported shell syntax or empty suite: $suite"
+    unsafe=1
+  fi
+done
+[ "$unsafe" -eq 0 ] || die "unsafe suite syntax; no issue suites were run"
+
+if [ "$TRUST_ISSUE_SUITES" -ne 1 ]; then
+  if [ ! -t 0 ] || [ ! -r /dev/tty ] || [ ! -w /dev/tty ]; then
+    die "issue suites require interactive approval or --trust-issue-suites after inspection"
+  fi
+  printf '  Type RUN to trust and execute these issue-authored commands: ' > /dev/tty
+  if ! IFS= read -r approval < /dev/tty || [ "$approval" != RUN ]; then
+    die "issue suites not approved; no issue suites were run"
+  fi
+fi
+
+for suite in "${SUITES[@]}"; do
+  read -r -a argv <<< "$suite"
   printf '  → %s\n' "$suite"
-  if eval "$suite" >/tmp/verify-suite.log 2>&1; then
+  if "${argv[@]}" >/tmp/verify-suite.log 2>&1; then
     ok "suite passed"
   else
     no "suite failed"
@@ -164,5 +196,6 @@ exit 0
 # Rules:
 #   * one `branch =` line, exactly the branch that carries the work
 #   * one `suite =` line per command that must pass; order is preserved
+#   * suite commands are untrusted and must be reviewed before explicit approval
 #   * the block is the definition of done for `verify-issue.sh`; if it is absent
 #     the script exits non-zero rather than reporting a vacuous success
