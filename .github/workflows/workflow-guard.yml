@@ -32,8 +32,12 @@ jobs:
           #   2. the PR template's own HTML placeholder contained the literal
           #      token 'does-not-close', so an *unfilled* template looked like a
           #      deliberate decision.
-          # Strip comments, then strip emphasis, then match.
-          CLEAN="$(printf '%s' "$PR_BODY" | perl -0777 -pe 's/<!--.*?-->//gs; s/[*_`~>]//g')"
+          # Strip comments, then fenced code blocks, then emphasis, then match.
+          # A fenced block is a quotation, not a declaration: evidence that
+          # pastes closing syntax as a fixture used to read as three real
+          # closings and contradict the body's own 'does not close' decision.
+          # GitHub does not close on a reference inside a code block either.
+          CLEAN="$(printf '%s' "$PR_BODY" | perl -0777 -pe 's/<!--.*?-->//gs; s/^```.*?^```//gms; s/[*_`~>]//g')"
 
           has_close="$(printf '%s' "$CLEAN" | grep -ciE '(closes|fixes|resolves)[[:space:]]+#[0-9]+([[:space:]]*[,;]?[[:space:]]*#[0-9]+)*' || true)"
           has_noclose="$(printf '%s' "$CLEAN" | grep -ciE '(does not close|does-not-close|not closing|no-close|stays open|remains open)' || true)"
@@ -65,14 +69,39 @@ jobs:
             echo "::warning::PR body is missing Anti-Scope Compliance."
           fi
 
-          # Provenance labels.
-          for label in 'EXECUTED' 'DERIVED' 'NOT RUN'; do
-            if ! printf '%s' "$CLEAN" | grep -qF "$label"; then
-              echo "::warning::Evidence provenance: no '$label' label found. See the provenance table in the PR template."
-            fi
-          done
+          # Provenance, per row of the table under the provenance heading. Asking
+          # only whether each token appears anywhere let the template's own
+          # legend and label column satisfy all three on an empty body.
+          prov_problem="$(printf '%s' "$CLEAN" | awk -F'|' '
+            /^## .*Provenance/ { inprov = 1; next }
+            /^## /            { inprov = 0 }
+            inprov && /^[[:space:]]*[|]/ {
+              n = split($0, f, "|")
+              if (n < 6) next
+              num = f[2]; lab = f[4]; ev = f[5]
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", num)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", lab)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", ev)
+              if (num !~ /^[0-9]+$/) next
+              rows++
+              if (lab !~ /(EXECUTED|DERIVED|NOT RUN)/) { print "row " num " carries no provenance label"; next }
+              if (length(ev) == 0) { print "row " num " carries no evidence" }
+            }
+            END { if (rows == 0) print "no provenance table rows found under the Evidence Provenance heading" }')"
+          if [ -n "$prov_problem" ]; then
+            while IFS= read -r problem; do
+              echo "::warning::Evidence provenance: $problem."
+            done <<< "$prov_problem"
+          fi
 
-          if ! printf '%s' "$CLEAN" | grep -qiE 'negative control|revert ->'; then
+          # A negative control is pasted output, not the word. The template's own
+          # example must not satisfy it, so placeholder lines are excluded. This
+          # reads the raw body because CLEAN strips '>', which made the previous
+          # 'revert ->' alternative unreachable -- it could never match.
+          # Limitation: a body that merely mentions the marker still passes. This
+          # rejects an empty body; it cannot judge evidence quality (that is R2).
+          neg_lines="$(printf '%s' "$PR_BODY" | grep -E 'revert ->' | grep -vc '(paste' || true)"
+          if [ "${neg_lines:-0}" -eq 0 ]; then
             echo "::warning::No negative control shown. A test never observed failing is not evidence."
           fi
 

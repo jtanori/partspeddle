@@ -74,16 +74,43 @@ run_block 1 "$(cat .github/pull_request_template.md)" "$TMP/tmpl.out"
 check "unfilled template does not read as a no-close decision" "$TMP/tmpl.out" no "both closes issues and says it does not"
 check "unfilled template is flagged as undecided" "$TMP/tmpl.out" yes "declares neither a closing keyword"
 
+# G10: evidence quotes closing syntax. A fenced block is a quotation, not a
+# declaration, and GitHub does not close on a reference inside a code block.
+cat >"$TMP/fenced.md" <<'FENCED'
+This does not close any issue.
+
+```text
+Closes #7, #14, #20
+```
+FENCED
+run_block 1 "$(cat "$TMP/fenced.md")" "$TMP/pr-fenced.out"
+check "closing syntax inside a fenced block is not a declaration" "$TMP/pr-fenced.out" no "both closes issues"
+
+# B3: the unfilled template must not satisfy provenance or the negative control
+# from its own legend, label column, and placeholder example.
+check "unfilled template is flagged as having no evidence" "$TMP/tmpl.out" yes "row 1 carries no evidence"
+check "unfilled template is flagged as having no negative control" "$TMP/tmpl.out" yes "No negative control shown"
+
+cat >"$TMP/no-prov.md" <<'NOPROV'
+## 🧾 Evidence Provenance
+
+No table here.
+NOPROV
+run_block 1 "$(cat "$TMP/no-prov.md")" "$TMP/pr-noprov.out"
+check "missing provenance table is caught" "$TMP/pr-noprov.out" yes "no provenance table rows found"
+
 cat >"$TMP/good.md" <<'MD'
 ## 🔗 Issue
 Closes #42
 **Closing decision:** closes #42, DoD evidenced below
 ## 📐 Independent Plan vs Issue Plan
 ## 🧾 Evidence Provenance
-| a | EXECUTED |
-| b | DERIVED |
-| c | NOT RUN |
-negative control: revert -> fails
+| # | Claim | Label | Evidence |
+| --- | --- | --- | --- |
+| 1 | suite passes | EXECUTED | pnpm test -> 17/17 |
+| 2 | mechanism | DERIVED | read src/services/auth-service.ts |
+| 3 | docker | NOT RUN | no docker in this sandbox |
+revert -> 1 failed, 11 passed; restore -> 12 passed
 ## ✅ Definition of Done
 ## 🧪 Test Evidence
 ## 🖥 Manual Verification
@@ -92,9 +119,12 @@ MD
 run_block 1 "$(cat "$TMP/good.md")" "$TMP/pr-good.out"
 check "compliant PR emits zero warnings" "$TMP/pr-good.out" no "::warning::"
 
-grep -v 'NOT RUN' "$TMP/good.md" >"$TMP/no-provenance.md"
+# A row that names a label but supplies no evidence. Deleting a row is legal
+# under per-row checking; an absent table is caught by the fixture above.
+sed 's/| 3 | docker | NOT RUN | no docker in this sandbox |/| 3 | docker | NOT RUN |  |/' \
+  "$TMP/good.md" >"$TMP/no-provenance.md"
 run_block 1 "$(cat "$TMP/no-provenance.md")" "$TMP/pr-prov.out"
-check "missing NOT RUN label is caught" "$TMP/pr-prov.out" yes "no 'NOT RUN' label found"
+check "provenance row without evidence is caught" "$TMP/pr-prov.out" yes "row 3 carries no evidence"
 
 # A PR that references several issues but closes none must NOT trigger the
 # per-issue evidence warning: that branch is unreachable by design.
