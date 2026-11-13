@@ -106,6 +106,12 @@ printf 'Closes #7 and Closes #14\n' >"$TMP/multi-close.md"
 run_block 1 "$(cat "$TMP/multi-close.md")" "$TMP/pr-multi2.out"
 check "multi-issue close does demand per-issue evidence" "$TMP/pr-multi2.out" yes "per-issue evidence"
 
+# The canonical form: one keyword, a comma-separated list. The repeated-keyword
+# fixture above passed while this one was silently counting a single issue.
+printf 'Closes #7, #14, #20\n' >"$TMP/multi-list.md"
+run_block 1 "$(cat "$TMP/multi-list.md")" "$TMP/pr-list.out"
+check "comma-separated close list demands per-issue evidence" "$TMP/pr-list.out" yes "per-issue evidence"
+
 echo "▸ issue_guard"
 
 cat >"$TMP/issue-good.md" <<'MD'

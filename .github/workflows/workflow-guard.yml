@@ -35,7 +35,7 @@ jobs:
           # Strip comments, then strip emphasis, then match.
           CLEAN="$(printf '%s' "$PR_BODY" | perl -0777 -pe 's/<!--.*?-->//gs; s/[*_`~>]//g')"
 
-          has_close="$(printf '%s' "$CLEAN" | grep -ciE '(closes|fixes|resolves)[[:space:]]*#[0-9]+' || true)"
+          has_close="$(printf '%s' "$CLEAN" | grep -ciE '(closes|fixes|resolves)[[:space:]]+#[0-9]+([[:space:]]*[,;]?[[:space:]]*#[0-9]+)*' || true)"
           has_noclose="$(printf '%s' "$CLEAN" | grep -ciE '(does not close|does-not-close|not closing|no-close|stays open|remains open)' || true)"
 
           if [ "${has_close:-0}" -eq 0 ] && [ "${has_noclose:-0}" -eq 0 ]; then
@@ -80,7 +80,7 @@ jobs:
           # Warning on a PR that explicitly closes nothing was the unreachable
           # branch of this check.
           if [ "${has_close:-0}" -gt 0 ]; then
-            issue_count="$(printf '%s' "$CLEAN" | grep -oiE 'closes[[:space:]]*#[0-9]+' | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
+            issue_count="$(printf '%s' "$CLEAN" | grep -oiE '(closes|fixes|resolves)[[:space:]]+#[0-9]+([[:space:]]*[,;]?[[:space:]]*#[0-9]+)*' | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
             if [ "${issue_count:-0}" -gt 1 ]; then
               if ! printf '%s' "$CLEAN" | grep -qF 'per-issue evidence'; then
                 echo "::warning::This PR closes multiple issues. Include per-issue evidence for every issue before merge."

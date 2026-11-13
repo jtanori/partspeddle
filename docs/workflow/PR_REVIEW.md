@@ -61,8 +61,8 @@ Check:
 Reviewer should pull the branch and run:
 
 ```bash
-pnpm install --ignore-scripts --frozen-lockfile
-pnpm dev
+make setup
+make dev
 pnpm test
 pnpm exec turbo run test:bdd --force
 ./scripts/guard-selftest.sh
