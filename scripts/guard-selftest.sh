@@ -59,7 +59,7 @@ echo "▸ pr_guard"
 # The real PR #17 body, not a synthetic string. This is the case that defeated
 # the first version of the contradiction check: "closes **#2 only**" carried
 # markdown emphasis, and the no-close decision had no literal marker line.
-run_block 1 "$(cat scripts/fixtures/pr17-body.md)" "$TMP/pr17.out"
+run_block 1 "$(python3 -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(open(sys.argv[1], "rb").read()))' scripts/fixtures/pr17-body.b64)" "$TMP/pr17.out"
 check "real PR #17 contradiction is caught" "$TMP/pr17.out" yes "both closes issues and says it does not"
 
 # G9: the previous has_close regex used [^\n] (which in a POSIX bracket means
