@@ -26,7 +26,7 @@
     "rust:test": "cargo test --workspace",
     "rust:lint": "cargo clippy --workspace --all-targets -- -D warnings",
     "rust:fmt": "cargo fmt --all",
-    "prepare": "husky install",
+    "prepare": "husky install && bash scripts/install-hooks.sh",
     "test:bdd": "turbo test:bdd"
   },
   "devDependencies": {
