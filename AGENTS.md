@@ -54,7 +54,9 @@ If the issue is wrong, stale, underspecified, or taxonomically incorrect:
 
 - Comment first.
 - Amend the issue.
-- Add `amended`.
+- Add `amended` when the issue is updated with defect reports from a previous
+  pass. It records the amendment; it does not mean the revised issue is ready or
+  verified.
 
 ### 6. Ship end-to-end behavior
 

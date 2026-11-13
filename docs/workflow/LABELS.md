@@ -7,8 +7,8 @@ following it would attach a label, get a failure, and either stop or invent a
 workaround. Both are worse than the label not being documented at all.
 
 Every label in §1 exists. `domain:auth` was created after the first pass; it is
-applied to issue #2 and belongs in §1, not §2. The twelve labels that were
-missing have been created in the reconciliation commit.
+applied to issue #2 and belongs in §1, not §2. The reconciliation updates this document to match the labels observed via the
+GitHub API; it does not itself create labels.
 
 ## 1. Labels that exist
 

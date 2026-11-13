@@ -69,6 +69,11 @@ pnpm exec turbo run test:bdd --force
 ./scripts/verify-issue.sh <issue>
 ```
 
+Before approving issue suites, inspect their complete commands and the issue's
+edit history. They can execute arbitrary programs; the verifier does not sandbox
+them. The script requires an explicit `RUN` approval (or the noninteractive
+`--trust-issue-suites` flag after the same review).
+
 Then execute the issue's manual verification steps.
 
 Comment with actual results.

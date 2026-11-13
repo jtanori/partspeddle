@@ -171,6 +171,14 @@ This prevents marking large backlogs "done" while core paths remain stubbed.
 ## Machine-readable definition of done
 
 Each issue carries a `<!-- verify -->` block naming the branch and the exact
-commands that must pass. `scripts/verify-issue.sh <issue>` reads it, switches or
-fast-forwards the branch, runs the standard gates, then runs those commands.
+commands that must pass. `scripts/verify-issue.sh <issue>` reads it, verifies or
+fast-forwards the branch, runs the standard gates, then runs the issue suites
+only after explicit approval. Switching branches requires `ALLOW_SWITCH=1`.
 A missing block is a failure, not a skip.
+
+Issue text can specify arbitrary executables and arguments. Inspect the complete
+suite list and the issue's edit history before typing `RUN`; this is a trust
+decision, not a sandbox. For noninteractive use, `--trust-issue-suites` records
+the same explicit trust decision. Shell syntax and quoting are unsupported; put
+complex commands in a reviewed script instead. Do not grant trust to unreviewed
+issue text or to an unreviewed changed branch.

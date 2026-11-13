@@ -45,7 +45,7 @@ jobs:
       # Issue #18: the BDD suite must run in CI, not just exist. Uncached — a
       # cached BDD result is a run that proved nothing. It needs no database:
       # steps drive `buildServer({ repository })` with an in-memory one.
-      - run: pnpm --filter @partspeddle/auth-service test:bdd
+      - run: pnpm exec turbo run test:bdd --force
 
   rust-lint-test:
     name: Rust — Lint & Test

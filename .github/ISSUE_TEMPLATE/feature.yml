@@ -1,7 +1,7 @@
 name: 🏗 Feature / Story
 description: A unit of shippable product work with a full, agent-readable specification.
 title: '[SCOPE] <short, imperative title>'
-labels: ['type:feature', 'status:ready']
+labels: ['status:spec']
 body:
   - type: markdown
     attributes:
