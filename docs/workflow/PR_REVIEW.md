@@ -61,9 +61,12 @@ Check:
 Reviewer should pull the branch and run:
 
 ```bash
-make setup
-make dev
+pnpm install --ignore-scripts --frozen-lockfile
+pnpm dev
 pnpm test
+pnpm exec turbo run test:bdd --force
+./scripts/guard-selftest.sh
+./scripts/verify-issue.sh <issue>
 ```
 
 Then execute the issue's manual verification steps.
