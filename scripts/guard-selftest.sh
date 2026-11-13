@@ -62,6 +62,12 @@ echo "▸ pr_guard"
 run_block 1 "$(cat scripts/fixtures/pr17-body.md)" "$TMP/pr17.out"
 check "real PR #17 contradiction is caught" "$TMP/pr17.out" yes "both closes issues and says it does not"
 
+# G9: the previous has_close regex used [^\n] (which in a POSIX bracket means
+# "neither backslash nor the letter n") and matched prose like "fixes; #20".
+printf 'This does not close any issue. No silent unrelated fixes; #20 is unchanged.\n' >"$TMP/prose.md"
+run_block 1 "$(cat "$TMP/prose.md")" "$TMP/pr-prose.out"
+check "prose containing 'fixes' is not a closing keyword" "$TMP/pr-prose.out" no "both closes issues and says it does not"
+
 # The unfilled template must not look like a decision. Its HTML placeholder used
 # to contain the literal 'does-not-close', which made the check vacuous.
 run_block 1 "$(cat .github/pull_request_template.md)" "$TMP/tmpl.out"
