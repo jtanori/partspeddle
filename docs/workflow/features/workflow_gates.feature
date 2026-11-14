@@ -1,3 +1,4 @@
+@workflow
 Feature: Workflow gates can fail
   Scenario: A test command that runs zero scenarios fails
     Given a package whose test:bdd matches no feature files

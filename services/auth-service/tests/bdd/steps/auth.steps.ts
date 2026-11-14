@@ -122,7 +122,7 @@ async function seedVerifiedUser(
   return user;
 }
 
-Before(async () => {
+Before({ tags: 'not @workflow' }, async () => {
   repo = createInMemoryRepository();
   clock = { now: new Date('2026-01-01T00:00:00.000Z') };
   response = undefined;
@@ -143,7 +143,7 @@ Before(async () => {
   await app.ready();
 });
 
-After(async () => {
+After({ tags: 'not @workflow' }, async () => {
   await app.close();
 });
 
