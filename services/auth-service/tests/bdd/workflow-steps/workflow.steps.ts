@@ -85,10 +85,23 @@ Given('a merge commit that is not an ancestor of HEAD', function () {
   // Create an unreferenced merge object, never a branch or a working-tree change.
   const tree = command('git', ['rev-parse', 'HEAD^{tree}']);
   const head = command('git', ['rev-parse', 'HEAD']);
-  const parent = command('git', ['rev-parse', 'HEAD^']);
   assert.equal(tree.status, 0);
   assert.equal(head.status, 0);
-  assert.equal(parent.status, 0);
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Workflow test',
+    GIT_AUTHOR_EMAIL: 'workflow-test@example.invalid',
+    GIT_COMMITTER_NAME: 'Workflow test',
+    GIT_COMMITTER_EMAIL: 'workflow-test@example.invalid',
+  };
+  // Do not depend on HEAD^: GitHub Actions normally uses a shallow checkout.
+  const other = spawnSync('git', ['commit-tree', tree.stdout.trim(), '-m', 'ancestry fixture'], {
+    cwd: root,
+    encoding: 'utf8',
+    env,
+  });
+  if (other.error) throw other.error;
+  assert.equal(other.status, 0, other.stderr);
   const merge = spawnSync(
     'git',
     [
@@ -97,21 +110,11 @@ Given('a merge commit that is not an ancestor of HEAD', function () {
       '-p',
       head.stdout.trim(),
       '-p',
-      parent.stdout.trim(),
+      other.stdout.trim(),
       '-m',
       'ancestry negative control',
     ],
-    {
-      cwd: root,
-      encoding: 'utf8',
-      env: {
-        ...process.env,
-        GIT_AUTHOR_NAME: 'Workflow test',
-        GIT_AUTHOR_EMAIL: 'workflow-test@example.invalid',
-        GIT_COMMITTER_NAME: 'Workflow test',
-        GIT_COMMITTER_EMAIL: 'workflow-test@example.invalid',
-      },
-    },
+    { cwd: root, encoding: 'utf8', env },
   );
   if (merge.error) throw merge.error;
   assert.equal(merge.status, 0, merge.stderr);
