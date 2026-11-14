@@ -132,8 +132,8 @@ export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const result = runBdd({
     cwd: process.cwd(),
-    featurePaths: ['tests/bdd/features'],
-    importPaths: ['tests/bdd/steps/**/*.ts'],
+    featurePaths: ['tests/bdd/features', '../../docs/workflow/features'],
+    importPaths: ['tests/bdd/steps/**/*.ts', 'tests/bdd/workflow-steps/**/*.ts'],
   });
 
   process.stdout.write(result.output);
