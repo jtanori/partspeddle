@@ -30,8 +30,8 @@ export const LOCKOUT_MINUTES = 15;
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
 
-/** Dummy Argon2id hash used to keep unknown-email logins constant-time. */
-const DUMMY_HASH =
+/** Dummy Argon2id hash used to keep unknown-email logins constant-time. Exported for Issue #20 tests. */
+export const DUMMY_HASH =
   '$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHR2YWx1ZQ$3g2n1lmN0VQ0v0i8dQe8fQ1o5nQ8mQx8dQe8fQ1o5nQ';
 
 export class AuthServiceError extends Error {
