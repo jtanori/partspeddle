@@ -5,7 +5,7 @@
 #
 #   ./scripts/verify-issue.sh 18
 #   ./scripts/verify-issue.sh 18 --suite 'pnpm --filter @partspeddle/auth-service test:bdd'
-#   SKIP_GATES=1 ./scripts/verify-issue.sh 18      # skip format/typecheck/lint/test
+#   SKIP_GATES=1 ./scripts/verify-issue.sh 18      # diagnostic only; cannot verify
 #   BODY_FILE=/tmp/issue.md ./scripts/verify-issue.sh 18   # offline / parser testing
 #   ./scripts/verify-issue.sh 18 --trust-issue-suites  # explicit noninteractive trust
 #
@@ -113,7 +113,7 @@ else
 fi
 
 if git merge-base --is-ancestor "$REMOTE_TIP" HEAD; then
-  ok "branch contains origin/$BRANCH tip ($(git rev-parse --short "$REMOTE_TIP")) — up to date"
+  ok "branch contains origin/$BRANCH tip ($(git rev-parse --short "$REMOTE_TIP"))"
 else
   git merge --ff-only --quiet "origin/$BRANCH" \
     && ok "fast-forwarded to $(git rev-parse --short HEAD)" \
@@ -175,7 +175,7 @@ done
 # ── 6. Summary ────────────────────────────────────────────────────────────────
 step "summary"
 printf '  PASS %d   FAIL %d   SKIP %d\n' "$pass" "$fail" "$skip"
-if [ "$fail" -gt 0 ]; then
+if [ "$fail" -gt 0 ] || [ "$skip" -gt 0 ]; then
   printf '\n\033[31m✘ issue #%s is NOT verified\033[0m\n' "$ISSUE"
   exit 1
 fi
