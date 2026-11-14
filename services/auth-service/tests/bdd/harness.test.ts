@@ -31,6 +31,7 @@ describe('BDD runner refuses to pass on zero scenarios (Issue #18)', () => {
 
     expect(result.scenarios).toBe(0);
     // The whole point: cucumber itself exits 0 here; the wrapper must not.
+    expect(result.cucumberExitCode).toBe(0);
     expect(result.exitCode).not.toBe(0);
     expect(result.reason).toMatch(/no scenarios/i);
   });
@@ -43,6 +44,19 @@ describe('BDD runner refuses to pass on zero scenarios (Issue #18)', () => {
     });
 
     expect(result.scenarios).toBeGreaterThan(0);
+    expect(result.cucumberExitCode).toBe(0);
     expect(result.exitCode).toBe(0);
+  });
+
+  it('propagates cucumber failure for a feature with undefined steps', () => {
+    const result = runBdd({
+      cwd: join(FIXTURES, 'working'),
+      featurePaths: ['features'],
+      importPaths: [],
+    });
+
+    expect(result.scenarios).toBeGreaterThan(0);
+    expect(result.cucumberExitCode).not.toBe(0);
+    expect(result.exitCode).toBe(result.cucumberExitCode);
   });
 });

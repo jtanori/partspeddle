@@ -40,6 +40,8 @@ export interface RunBddOptions {
 export interface RunBddResult {
   /** Scenarios cucumber actually parsed. Zero is the failure this wrapper adds. */
   scenarios: number;
+  /** Cucumber's own exit code, before the zero-scenario guard. */
+  cucumberExitCode: number;
   /** Process exit code the caller should propagate. */
   exitCode: number;
   /** Why the code is what it is; surfaced in the CLI output. */
@@ -105,6 +107,7 @@ export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): 
     if (scenarios === 0) {
       return {
         scenarios,
+        cucumberExitCode: cucumberExit,
         exitCode: 1,
         reason:
           'no scenarios were parsed — cucumber exits 0 in this case, so this run would ' +
@@ -115,6 +118,7 @@ export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): 
 
     return {
       scenarios,
+      cucumberExitCode: cucumberExit,
       exitCode: cucumberExit,
       reason: cucumberExit === 0 ? `${scenarios} scenario(s) passed` : 'cucumber reported failures',
       output,
