@@ -7,7 +7,11 @@
 import type { PrismaClient } from '@prisma/client';
 import type {
   AuthRepository,
+  BuyerProfileRecord,
+  BuyerProfileUpdate,
   NewUser,
+  ProfileRecord,
+  SellerProfileRecord,
   SessionRecord,
   UserRecord,
   VerificationTokenRecord,
@@ -185,5 +189,35 @@ export class PrismaAuthRepository implements AuthRepository {
         userAgent: entry.userAgent ?? null,
       },
     });
+  }
+
+  async findProfile(id: string): Promise<ProfileRecord | null> {
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      include: { buyerProfile: true, sellerProfile: true },
+    });
+    if (!row) return null;
+
+    const { buyerProfile, sellerProfile, ...user } = row as unknown as UserRecord & {
+      buyerProfile: BuyerProfileRecord | null;
+      sellerProfile: SellerProfileRecord | null;
+    };
+    return { user, buyerProfile: buyerProfile ?? null, sellerProfile: sellerProfile ?? null };
+  }
+
+  async updateBuyerProfile(id: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord> {
+    // `preferredLang` is a `User` column: passing it to `buyerProfile.update`
+    // makes Prisma reject the whole update with "Unknown argument".
+    if (input.preferredLang !== undefined) {
+      await this.prisma.user.update({
+        where: { id },
+        data: { preferredLang: input.preferredLang },
+      });
+    }
+
+    return (await this.prisma.buyerProfile.update({
+      where: { userId: id },
+      data: input.profile,
+    })) as unknown as BuyerProfileRecord;
   }
 }
