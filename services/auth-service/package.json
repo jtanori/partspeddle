@@ -10,8 +10,8 @@
     "lint": "eslint src",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:bdd": "cucumber-js",
-    "typecheck": "tsc --noEmit"
+    "test:bdd": "tsx scripts/bdd-run.ts",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.scripts.json"
   },
   "dependencies": {
     "@fastify/cookie": "^9.3.1",
