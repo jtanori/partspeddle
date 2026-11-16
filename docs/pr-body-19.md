@@ -4,14 +4,15 @@ Closes #19. Also lands `plans/2026-11-17-open-issues-19-23-24-25.md`, the plan f
 
 ## 📐 Independent Plan vs Issue Plan — Alignment Check
 
-| #19 requirement                    | How this PR meets it                                                                                           |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `/api/v1/profile` → `:4001`        | Upstream added, port asserted                                                                                  |
-| `/api/v1/addresses` → `:4002`      | Upstream added, port asserted                                                                                  |
-| `/api/v1/saved-vehicles` → `:4002` | Upstream added, port asserted                                                                                  |
-| `/health` lists every upstream     | No code change needed: `/health` maps the table; the test asserts the four prefixes appear, not only the count |
-| No catch-all proxy                 | Asserted: an unmounted prefix still returns 404                                                                |
-| No service prefixes renamed        | No file under `services/` is touched                                                                           |
+| #19 requirement                    | How this PR meets it                                                                                                       |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `/api/v1/profile` → `:4001`        | Upstream added, port asserted                                                                                              |
+| `/api/v1/addresses` → `:4002`      | Upstream added, port asserted                                                                                              |
+| `/api/v1/saved-vehicles` → `:4002` | Upstream added, port asserted                                                                                              |
+| `/api/v1/sellers` → `:4002`        | Mounted and public, missing from both the issue and the table; added after auditing every `prefix:` under `services/*/src` |
+| `/health` lists every upstream     | No code change needed: `/health` maps the table; the test asserts the four prefixes appear, not only the count             |
+| No catch-all proxy                 | Asserted: an unmounted prefix still returns 404                                                                            |
+| No service prefixes renamed        | No file under `services/` is touched                                                                                       |
 
 ## 🧾 Evidence Provenance
 
