@@ -220,16 +220,19 @@ model AuditLog {
 /// correlate repeated attempts, without keeping the address itself. This table
 /// grows with failed logins, so it needs a retention job before production —
 /// noted in #20 rather than assumed.
+///
+/// Deliberately unmapped, like the 20 other non-Rust models: only the six tables
+/// the fitment engine reads in raw SQL carry @map/@@map, and
+/// scripts/check-fitment-parity.mjs fails when a mapped model has no DDL.
 model LoginAttempt {
   id        String   @id @default(uuid()) @db.Uuid
-  emailHash String   @map("email_hash")
-  ipAddress String?  @map("ip_address")
-  userAgent String?  @map("user_agent")
-  createdAt DateTime @default(now()) @map("created_at")
+  emailHash String
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
 
   @@index([emailHash, createdAt])
   @@index([createdAt])
-  @@map("login_attempts")
 }
 
 model Address {
