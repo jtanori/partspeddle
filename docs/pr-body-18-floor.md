@@ -6,22 +6,22 @@ Does not close #18. Its verify block pins `arena/34eab051-partspeddle`, frozen a
 
 ## 📐 Independent Plan vs Issue Plan — Alignment Check
 
-| Requirement | How this PR meets it |
-| --- | --- |
-| `>= 100ms` must hold, and must not be loosened | The feature file is untouched. The service now pads every rejection out to 100 ms. |
-| Equalise unknown-address and wrong-password | Both go through `rejectLogin`, as do the deleted-account and locked-account rejections |
-| Do not change response bodies or status codes | Same `AuthServiceError` code, message and status — only the time before it is thrown changes |
-| Do not slow the success path without cause | Successes are not padded; see the reasoning below |
+| Requirement                                    | How this PR meets it                                                                         |
+| ---------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `>= 100ms` must hold, and must not be loosened | The feature file is untouched. The service now pads every rejection out to 100 ms.           |
+| Equalise unknown-address and wrong-password    | Both go through `rejectLogin`, as do the deleted-account and locked-account rejections       |
+| Do not change response bodies or status codes  | Same `AuthServiceError` code, message and status — only the time before it is thrown changes |
+| Do not slow the success path without cause     | Successes are not padded; see the reasoning below                                            |
 
 ## 🧾 Evidence Provenance
 
-| # | Claim | Label | Evidence |
-| --- | --- | --- | --- |
-| 1 | the BDD timing scenario passes | EXECUTED | `test:bdd` → `18 scenarios (18 passed)`, clean clone |
-| 2 | it fails without the floor | EXECUTED | floor removed → `expected >= 100ms (timing equalisation), got 33.2ms` |
-| 3 | no other gate regressed | EXECUTED | `preflight.sh --full-verify` → 8 passed, 0 failed, 0 known, 2 skipped |
-| 4 | types and formatting | EXECUTED | `tsc --noEmit` rc=0, `prettier --check` clean |
-| 5 | deployed latency, and the throughput cost of 100ms per rejection | NOT RUN | no staging environment; tracked in #24 |
+| #   | Claim                                                            | Label    | Evidence                                                              |
+| --- | ---------------------------------------------------------------- | -------- | --------------------------------------------------------------------- |
+| 1   | the BDD timing scenario passes                                   | EXECUTED | `test:bdd` → `18 scenarios (18 passed)`, clean clone                  |
+| 2   | it fails without the floor                                       | EXECUTED | floor removed → `expected >= 100ms (timing equalisation), got 33.2ms` |
+| 3   | no other gate regressed                                          | EXECUTED | `preflight.sh --full-verify` → 8 passed, 0 failed, 0 known, 2 skipped |
+| 4   | types and formatting                                             | EXECUTED | `tsc --noEmit` rc=0, `prettier --check` clean                         |
+| 5   | deployed latency, and the throughput cost of 100ms per rejection | NOT RUN  | no staging environment; tracked in #24                                |
 
 ## ✅ Definition of Done — Checklist
 
