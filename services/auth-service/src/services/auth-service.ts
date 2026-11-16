@@ -12,6 +12,7 @@ import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
 import type { AuthRepository, UserRecord } from './repository';
 import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 
 export interface AuthContext {
   ip?: string;
@@ -30,6 +31,11 @@ export const LOCKOUT_MINUTES = 15;
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+// Every rejected login is padded out to this, per login.feature:34. Work
+// equalisation (#20) makes the two paths cost the same; this makes the whole
+// response cost the same regardless of how fast that work happened to be.
+const LOGIN_REJECTION_FLOOR_MS = 100;
 
 /** Dummy Argon2id hash used to keep unknown-email logins constant-time. */
 const DUMMY_HASH =
@@ -152,6 +158,7 @@ export class AuthService {
   // ─── Login / sessions ──────────────────────────────
 
   async login(input: Login, context: AuthContext): Promise<TokenPair> {
+    const startedAt = performance.now();
     const user = await this.repo.findUserByEmail(input.email);
 
     if (!user || user.deletedAt) {
@@ -161,11 +168,12 @@ export class AuthService {
       // known-user path also writes twice below (updateUser + audit), which made
       // a rejected login for a registered address measurably slower. Issue #20.
       await this.recordUnknownLogin(input.email, context);
-      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
+      return this.rejectLogin(startedAt, 'INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
     if (user.lockedUntil && user.lockedUntil.getTime() > this.now().getTime()) {
-      throw new AuthServiceError(
+      return this.rejectLogin(
+        startedAt,
         'ACCOUNT_LOCKED',
         `Account locked until ${user.lockedUntil.toISOString()}`,
         423,
@@ -175,7 +183,7 @@ export class AuthService {
     const valid = await verifyPassword(user.passwordHash, input.password);
     if (!valid) {
       await this.recordFailedLogin(user, context);
-      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
+      return this.rejectLogin(startedAt, 'INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
     await this.repo.updateUser(user.id, {
@@ -307,6 +315,28 @@ export class AuthService {
     });
 
     return { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt };
+  }
+
+  /**
+   * Pads a rejected login out to LOGIN_REJECTION_FLOOR_MS, then throws.
+   *
+   * Covers every rejection — unknown address, deleted account, wrong password,
+   * locked account — because any one of them left unpadded is the odd one out,
+   * and the odd one out is the signal. Successes are deliberately not padded:
+   * a successful login already returns tokens, so its duration reveals nothing
+   * the response body does not.
+   */
+  private async rejectLogin(
+    startedAt: number,
+    code: string,
+    message: string,
+    status: number,
+  ): Promise<never> {
+    const remaining = LOGIN_REJECTION_FLOOR_MS - (performance.now() - startedAt);
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    throw new AuthServiceError(code, message, status);
   }
 
   /**
