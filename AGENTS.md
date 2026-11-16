@@ -54,7 +54,9 @@ If the issue is wrong, stale, underspecified, or taxonomically incorrect:
 
 - Comment first.
 - Amend the issue.
-- Add `amended`.
+- Add `amended` when the issue is updated with defect reports from a previous
+  pass. It records the amendment; it does not mean the revised issue is ready or
+  verified.
 
 ### 6. Ship end-to-end behavior
 
@@ -128,6 +130,19 @@ Before opening a PR:
 - [ ] Observability checked.
 - [ ] Rollback plan checked.
 - [ ] PR template completed with evidence.
+
+## 11. Evidence must be labelled
+
+Every block of evidence is `EXECUTED` (you ran it, this commit), `DERIVED` (you
+read code and concluded), or `NOT RUN` (required, deliberately skipped, with a
+reason). Unlabelled evidence is read as EXECUTED by everyone downstream,
+including you in six weeks.
+
+## 12. Every fix carries a negative control
+
+Show the test failing when the fix is reverted. A test never observed failing is
+a hypothesis. Reverting must be observable: disable the guard, delete the
+condition, restore the old branch — and paste both outputs.
 
 ## Human Override
 

@@ -157,6 +157,20 @@ export class PrismaAuthRepository implements AuthRepository {
     });
   }
 
+  async recordLoginAttempt(attempt: {
+    emailHash: string;
+    ipAddress?: string | null;
+    userAgent?: string | null;
+  }): Promise<void> {
+    await this.prisma.loginAttempt.create({
+      data: {
+        emailHash: attempt.emailHash,
+        ipAddress: attempt.ipAddress ?? null,
+        userAgent: attempt.userAgent ?? null,
+      },
+    });
+  }
+
   async writeAuditLog(entry: {
     userId: string | null;
     action: string;

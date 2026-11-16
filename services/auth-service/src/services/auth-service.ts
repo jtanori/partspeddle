@@ -11,6 +11,8 @@ import type { TokenPair, JwtPayload } from '@partspeddle/auth';
 import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
 import type { AuthRepository, UserRecord } from './repository';
+import { createHash } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 
 export interface AuthContext {
   ip?: string;
@@ -29,6 +31,11 @@ export const LOCKOUT_MINUTES = 15;
 
 const VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+// Every rejected login is padded out to this, per login.feature:34. Work
+// equalisation (#20) makes the two paths cost the same; this makes the whole
+// response cost the same regardless of how fast that work happened to be.
+const LOGIN_REJECTION_FLOOR_MS = 100;
 
 /** Dummy Argon2id hash used to keep unknown-email logins constant-time. */
 const DUMMY_HASH =
@@ -151,16 +158,22 @@ export class AuthService {
   // ─── Login / sessions ──────────────────────────────
 
   async login(input: Login, context: AuthContext): Promise<TokenPair> {
+    const startedAt = performance.now();
     const user = await this.repo.findUserByEmail(input.email);
 
     if (!user || user.deletedAt) {
       // Constant-time: hash regardless so unknown emails cost the same.
       await verifyPassword(DUMMY_HASH, input.password);
-      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
+      // …and record the attempt, because hashing alone was not symmetric: the
+      // known-user path also writes twice below (updateUser + audit), which made
+      // a rejected login for a registered address measurably slower. Issue #20.
+      await this.recordUnknownLogin(input.email, context);
+      return this.rejectLogin(startedAt, 'INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
     if (user.lockedUntil && user.lockedUntil.getTime() > this.now().getTime()) {
-      throw new AuthServiceError(
+      return this.rejectLogin(
+        startedAt,
         'ACCOUNT_LOCKED',
         `Account locked until ${user.lockedUntil.toISOString()}`,
         423,
@@ -170,7 +183,7 @@ export class AuthService {
     const valid = await verifyPassword(user.passwordHash, input.password);
     if (!valid) {
       await this.recordFailedLogin(user, context);
-      throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
+      return this.rejectLogin(startedAt, 'INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
     await this.repo.updateUser(user.id, {
@@ -304,6 +317,51 @@ export class AuthService {
     return { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt };
   }
 
+  /**
+   * Pads a rejected login out to LOGIN_REJECTION_FLOOR_MS, then throws.
+   *
+   * Covers every rejection — unknown address, deleted account, wrong password,
+   * locked account — because any one of them left unpadded is the odd one out,
+   * and the odd one out is the signal. Successes are deliberately not padded:
+   * a successful login already returns tokens, so its duration reveals nothing
+   * the response body does not.
+   */
+  private async rejectLogin(
+    startedAt: number,
+    code: string,
+    message: string,
+    status: number,
+  ): Promise<never> {
+    const remaining = LOGIN_REJECTION_FLOOR_MS - (performance.now() - startedAt);
+    if (remaining > 0) {
+      await new Promise((resolve) => setTimeout(resolve, remaining));
+    }
+    throw new AuthServiceError(code, message, status);
+  }
+
+  /**
+   * The unknown-user path's two writes, mirroring recordFailedLogin.
+   *
+   * Symmetry here is the point: with 4ms writes the known-user path used to cost
+   * ~8ms more per rejected login, which is a timing oracle for account
+   * existence. Measured in tests/security/login-timing.test.ts.
+   */
+  private async recordUnknownLogin(email: string, context: AuthContext) {
+    await this.repo.recordLoginAttempt({
+      emailHash: emailDigest(email),
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
+    });
+    // Same action as a known-user failure; the null user id is what marks it as
+    // an attempt against an address that has no account.
+    await this.repo.writeAuditLog({
+      userId: null,
+      action: 'LOGIN_FAILED',
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
+    });
+  }
+
   private async recordFailedLogin(user: UserRecord, context: AuthContext) {
     const attempts = user.failedLoginAttempts + 1;
 
@@ -346,4 +404,14 @@ export class AuthService {
       userAgent: context.userAgent ?? null,
     });
   }
+}
+
+/**
+ * Stable digest of an address, for correlating repeated failed logins without
+ * storing the address itself. Not a privacy guarantee on its own — an email
+ * address is guessable, so a digest of one is still personal data; it is here to
+ * avoid keeping raw inputs, and the table needs a retention policy (#20).
+ */
+function emailDigest(email: string): string {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
 }

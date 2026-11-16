@@ -9,6 +9,8 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { PrismaClient } from '@prisma/client';
 import type { Logger } from '@partspeddle/logger';
 import type { JwtPayload } from '@partspeddle/auth';
+import type { AuthRepository } from './services/repository';
+import type { AuthServiceOptions } from './services/auth-service';
 
 /**
  * The Zod-aware Fastify instance used throughout the auth service.
@@ -28,6 +30,10 @@ declare module 'fastify' {
   interface FastifyInstance {
     prisma: PrismaClient;
     logger: Logger;
+    /** Storage seam: Prisma in production, in-memory in BDD/unit tests. */
+    repository: AuthRepository;
+    /** AuthService overrides; BDD injects a fixed clock and an email sink. */
+    authOptions: AuthServiceOptions;
   }
 
   interface FastifyRequest {

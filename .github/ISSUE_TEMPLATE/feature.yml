@@ -1,7 +1,7 @@
 name: 🏗 Feature / Story
 description: A unit of shippable product work with a full, agent-readable specification.
 title: '[SCOPE] <short, imperative title>'
-labels: ['needs-triage', 'status:spec']
+labels: ['status:spec']
 body:
   - type: markdown
     attributes:
@@ -31,7 +31,6 @@ body:
         - P0-critical
         - P1-high
         - P2-medium
-        - P3-low
     validations:
       required: true
 
@@ -87,7 +86,7 @@ body:
         **Blocking prerequisites:**
         - Depends on #1 — monorepo and Docker bootstrap.
         - Depends on #3 — NHTSA vehicle ingestion and `vehicles` data.
-        - Requires migrations applied via `make setup`.
+        - Requires migrations applied via `make setup` (Docker deps, `prisma generate`, `prisma migrate dev`).
 
         **Related / coordinating issues:**
         - Related to #7 — search indexer consumes created listings.
@@ -140,7 +139,7 @@ body:
   - type: textarea
     id: definition-of-done
     attributes:
-      label: ✅ Definition of Done
+      label: ✅ Definition of Done (every item needs a negative control)
       description: Checklist that must be evidenced before a PR is opened or merged.
       value: |
         - [ ] All Feature List items implemented end-to-end, not merely as isolated helpers.
@@ -149,7 +148,7 @@ body:
         - [ ] Drift checked against the issue's planned changes.
         - [ ] Tests specified below exist and pass.
         - [ ] `make setup` works from a clean state.
-        - [ ] `make dev` starts the touched runtime path.
+        - [ ] `pnpm dev` starts the touched runtime path.
         - [ ] Typecheck/lint/build passes for touched TS packages.
         - [ ] `cargo check --workspace` passes for touched Rust code.
         - [ ] Manual smoke test evidence attached to PR.
@@ -210,5 +209,60 @@ body:
         - Data rollback strategy.
         - Migration down-plan, if applicable.
         - Service-specific rollback steps.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: issue-type
+    attributes:
+      label: 🏷 Issue type
+      description: |
+        Determines what "done" can even mean. A `verification` issue produces
+        evidence about existing code; it cannot add behaviour. A `retro` issue
+        produces process changes. Mixing these is what produced Issue #2, where
+        the work merged but the verification was never re-run.
+      options:
+        - feature (adds behaviour)
+        - verification (re-proves existing behaviour; adds no code)
+        - retro (changes process, not product)
+    validations:
+      required: true
+
+  - type: textarea
+    id: falsifiability
+    attributes:
+      label: 🧨 Falsifiability — how this could be proven wrong
+      description: |
+        Required. An acceptance criterion that no observation could contradict is
+        not a criterion. Name the observation, and name the negative control: the
+        change that must make it fail.
+      placeholder: |
+        Claim: `pnpm test:bdd` fails when it parses zero scenarios.
+        Observation: run it with no feature files -> exit code.
+        Negative control: disable the `scenarios === 0` guard -> must exit 0 again.
+        Current result before the fix: exit 0 (claim was false).
+    validations:
+      required: true
+
+  - type: textarea
+    id: verify-block
+    attributes:
+      label: 🔬 Machine-readable verify block
+      description: |
+        Paste the block below into this issue (it renders invisibly). It is the
+        machine-readable definition of done that `scripts/verify-issue.sh` reads,
+        so "what must pass" cannot drift from the spec.
+
+        ```
+        <!-- verify
+        branch = <branch that carries the work>
+        suite = <exact command that must pass>
+        -->
+        ```
+      placeholder: |
+        <!-- verify
+        branch = arena/xxxxxxxx
+        suite = pnpm --filter @partspeddle/auth-service test:bdd
+        -->
     validations:
       required: true

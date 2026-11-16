@@ -209,6 +209,32 @@ model AuditLog {
   @@index([createdAt])
 }
 
+/// A rejected login for an address with no user row (Issue #20).
+///
+/// The known-user path already performs two writes (updateUser + audit); the
+/// unknown-user path performed none, so a rejected login for a registered
+/// address cost two database round trips more than one for an unregistered
+/// address. Writing here restores that symmetry.
+///
+/// `emailHash` is a SHA-256 digest of the normalised address: enough to
+/// correlate repeated attempts, without keeping the address itself. This table
+/// grows with failed logins, so it needs a retention job before production —
+/// noted in #20 rather than assumed.
+///
+/// Deliberately unmapped, like the 20 other non-Rust models: only the six tables
+/// the fitment engine reads in raw SQL carry @map/@@map, and
+/// scripts/check-fitment-parity.mjs fails when a mapped model has no DDL.
+model LoginAttempt {
+  id        String   @id @default(uuid()) @db.Uuid
+  emailHash String
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([emailHash, createdAt])
+  @@index([createdAt])
+}
+
 model Address {
   id     String @id @default(uuid()) @db.Uuid
   userId String @db.Uuid

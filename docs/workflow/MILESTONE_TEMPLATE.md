@@ -82,7 +82,7 @@ Every issue in this milestone must have:
 - [ ] All in-scope issues are `status:verified`.
 - [ ] Success metrics measured.
 - [ ] Manual demo recorded or documented.
-- [ ] `make setup`, `make dev`, and `make test` pass from clean checkout.
+- [ ] `pnpm install`, `pnpm dev`, and `pnpm test` pass from a clean checkout.
 - [ ] Runbook updated.
 - [ ] Launch checklist updated.
 - [ ] Retrospective notes added.
