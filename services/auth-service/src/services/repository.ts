@@ -91,6 +91,26 @@ export interface AuditLogRecord {
   createdAt: Date;
 }
 
+/**
+ * A user with both profile rows attached (Issue #23).
+ *
+ * The routes used to ask Prisma for this shape and forward the row. The index
+ * signatures keep whatever else the schema exposes flowing through untouched,
+ * so the response body stays what the database says rather than what this
+ * interface happens to list.
+ */
+export interface ProfileRecord {
+  user: UserRecord;
+  buyerProfile: BuyerProfileRecord | null;
+  sellerProfile: SellerProfileRecord | null;
+}
+
+export interface BuyerProfileUpdate {
+  /** A `User` column, not a buyer-profile one. */
+  preferredLang?: UserRecord['preferredLang'];
+  profile: Record<string, unknown>;
+}
+
 export interface NewUser {
   email: string;
   passwordHash: string;
@@ -133,6 +153,15 @@ export interface AuthRepository {
    * unknown-user path cost the same.
    */
   recordLoginAttempt(attempt: Omit<LoginAttemptRecord, 'id' | 'createdAt'>): Promise<void>;
+
+  /** Issue #23: `/me` reads the user and both profile rows as one shape. */
+  findProfile(userId: string): Promise<ProfileRecord | null>;
+
+  /**
+   * Issue #23: `/buyer`. The split matters — `preferredLang` belongs to the
+   * user, and the rest belongs to the buyer profile.
+   */
+  updateBuyerProfile(userId: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord>;
 }
 
 export interface OutboxEmail {
@@ -292,6 +321,28 @@ export function createInMemoryRepository(): InMemoryRepository {
 
     async recordLoginAttempt(attempt) {
       loginAttempts.push({ ...attempt, id: nextId(), createdAt: new Date() });
+    },
+
+    async findProfile(id) {
+      const user = [...users.values()].find((u) => u.id === id);
+      if (!user) return null;
+      return {
+        user,
+        buyerProfile: buyerProfiles.get(id) ?? null,
+        sellerProfile: sellerProfiles.get(id) ?? null,
+      };
+    },
+
+    async updateBuyerProfile(id, input) {
+      if (input.preferredLang !== undefined) {
+        const user = [...users.values()].find((u) => u.id === id);
+        if (!user) throw new Error(`User ${id} not found`);
+        user.preferredLang = input.preferredLang;
+      }
+      const profile = buyerProfiles.get(id);
+      if (!profile) throw new Error(`Buyer profile for ${id} not found`);
+      Object.assign(profile, input.profile);
+      return profile;
     },
   };
 }
