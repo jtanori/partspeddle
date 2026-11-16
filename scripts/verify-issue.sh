@@ -80,7 +80,11 @@ fi
 ok "verify block found"
 
 BRANCH="$(printf '%s\n' "$BLOCK" | sed -n 's/^branch *= *//p' | head -1)"
-mapfile -t SUITES < <(printf '%s\n' "$BLOCK" | sed -n 's/^suite *= *//p')
+SUITES=()
+# Not `mapfile`: that is a bash 4 builtin, and PR_REVIEW.md tells reviewers to
+# run this script, so it has to work on the bash 3.2 that ships with macOS.
+while IFS= read -r suite_line; do SUITES+=("$suite_line"); done \
+  < <(printf '%s\n' "$BLOCK" | sed -n 's/^suite *= *//p')
 if [ "${#EXTRA_SUITES[@]}" -gt 0 ]; then
   SUITES+=("${EXTRA_SUITES[@]}")
 fi

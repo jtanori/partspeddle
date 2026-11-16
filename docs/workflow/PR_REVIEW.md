@@ -66,8 +66,19 @@ make dev
 pnpm test
 pnpm exec turbo run test:bdd --force
 ./scripts/guard-selftest.sh
+./scripts/pr-body-check.sh
 ./scripts/verify-issue.sh <issue>
 ```
+
+`pr-body-check.sh` replays the guard against the PR body itself and exits
+non-zero on any warning. Run it before requesting review: a body that the guard
+would warn about is a Pass 1 failure, and it is the one gate the author can
+check without the reviewer.
+
+`preflight.sh` runs the whole battery in one pass — formatting, both selftests,
+the body check, bash 3.2 portability, the BDD suite and `verify-issue.sh <issue>`
+— and prints a single table. It reports the `#20` timing failure as KNOWN rather
+than PASS, and exits non-zero on anything else.
 
 Before approving issue suites, inspect their complete commands and the issue's
 edit history. They can execute arbitrary programs; the verifier does not sandbox

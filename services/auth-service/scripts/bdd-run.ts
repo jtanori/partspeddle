@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -78,11 +78,49 @@ function countScenarios(reportPath: string): number {
   );
 }
 
+/**
+ * How many `.feature` files a declared feature path actually reaches.
+ *
+ * A path that reaches nothing is the defect this wrapper already guards against
+ * for scenarios, one level up: cucumber runs whatever it did find and exits 0,
+ * so a directory that stops resolving drops whole feature files in silence.
+ * That is not hypothetical — `../../docs/workflow/features` resolved on Linux
+ * and not on macOS, and the run reported 12 scenarios where 18 were declared.
+ */
+export function countFeatureFiles(featurePath: string): number {
+  if (!existsSync(featurePath)) return 0;
+  if (statSync(featurePath).isFile()) return featurePath.endsWith('.feature') ? 1 : 0;
+  let total = 0;
+  for (const entry of readdirSync(featurePath, { withFileTypes: true })) {
+    total += countFeatureFiles(join(featurePath, entry.name));
+  }
+  return total;
+}
+
 export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): RunBddResult {
   const workDir = mkdtempSync(join(tmpdir(), 'pp-bdd-'));
   const reportPath = join(workDir, 'report.json');
 
   try {
+    // A declared path that reaches no feature file would let cucumber run a
+    // subset of the suite and exit 0. Refuse, rather than report a green subset.
+    const unreachable = featurePaths.filter(
+      (featurePath) => countFeatureFiles(resolve(cwd, featurePath)) === 0,
+    );
+    // Only a *partial* loss is refused here. If every path is unreachable,
+    // cucumber parses zero scenarios and the zero-scenario guard below reports
+    // it already — one refusal, one message, and its existing test stays honest.
+    if (unreachable.length > 0 && unreachable.length < featurePaths.length) {
+      return {
+        scenarios: 0,
+        cucumberExitCode: 1,
+        exitCode: 1,
+        reason:
+          `feature path(s) reached no .feature files: ${unreachable.join(', ')} — ` +
+          'cucumber would have run the remainder and exited 0',
+        output: '',
+      };
+    }
     // `--import tsx` lets cucumber load .ts step definitions that import src/*.ts
     // directly, so the BDD suite exercises the same modules production runs.
     const args = [
@@ -134,10 +172,23 @@ export function runBdd({ cwd, featurePaths, importPaths = [] }: RunBddOptions): 
  * cucumber's default `features/` path and matched nothing.
  */
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  // Absolute paths on purpose. A leading `..` inside a path cucumber has to
+  // match is not reliable across hosts (it resolved here and not on macOS), and
+  // a relative path also silently depends on which directory the package
+  // manager picked as cwd.
+  const scriptDir = dirname(fileURLToPath(import.meta.url)); // services/auth-service/scripts
+  const pkgRoot = resolve(scriptDir, '..'); // services/auth-service
+  const repoRoot = resolve(pkgRoot, '../..');
   const result = runBdd({
     cwd: process.cwd(),
-    featurePaths: ['tests/bdd/features', '../../docs/workflow/features'],
-    importPaths: ['tests/bdd/steps/**/*.ts', 'tests/bdd/workflow-steps/**/*.ts'],
+    featurePaths: [
+      resolve(pkgRoot, 'tests/bdd/features'),
+      resolve(repoRoot, 'docs/workflow/features'),
+    ],
+    importPaths: [
+      resolve(pkgRoot, 'tests/bdd/steps/**/*.ts'),
+      resolve(pkgRoot, 'tests/bdd/workflow-steps/**/*.ts'),
+    ],
   });
 
   process.stdout.write(result.output);
