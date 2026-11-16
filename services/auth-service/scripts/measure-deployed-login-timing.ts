@@ -316,11 +316,6 @@ export async function runSample(options: Options): Promise<RunResult> {
     }
   }
 
-  const unknownCodes = [...new Set(result.codes.unknown)];
-  const knownCodes = [...new Set(result.codes.known)];
-  if (unknownCodes.join() !== knownCodes.join()) {
-    result.problem = `codes diverge: unknown ${unknownCodes.join('|')} vs known ${knownCodes.join('|')}`;
-  }
   return result;
 }
 
@@ -393,6 +388,8 @@ interface FakeOptions {
   status: number;
   delayMs: number;
   lockAfter?: number;
+  /** Answer known addresses with a different code, to test the divergence check. */
+  knownCode?: string;
 }
 
 async function withFakeServer<T>(
@@ -416,14 +413,13 @@ async function withFakeServer<T>(
 
     const locked = fake.lockAfter !== undefined && count > fake.lockAfter;
     const status = locked ? 423 : fake.status;
+    const code = locked
+      ? 'ACCOUNT_LOCKED'
+      : String(email).startsWith('known') && fake.knownCode
+        ? fake.knownCode
+        : EXPECTED_CODE;
     res.writeHead(status, { 'content-type': 'application/json' });
-    res.end(
-      JSON.stringify(
-        locked
-          ? { code: 'ACCOUNT_LOCKED', error: 'locked' }
-          : { code: EXPECTED_CODE, error: 'Invalid email or password' },
-      ),
-    );
+    res.end(JSON.stringify({ code, error: 'Invalid email or password' }));
   });
 
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -470,7 +466,8 @@ async function selfTest(): Promise<void> {
     loginPath: DEFAULT_LOGIN_PATH,
     healthPath: DEFAULT_HEALTH_PATH,
     unknownEmail: 'probe-unknown@example.invalid',
-    knownEmails: ['a@example.com', 'b@example.com'],
+    // Prefixed so the fake servers can tell the two paths apart.
+    knownEmails: ['known-a@example.com', 'known-b@example.com'],
     password: WRONG_PASSWORD,
     pairs: 2,
     warmupPairs: 1,
@@ -516,14 +513,15 @@ async function selfTest(): Promise<void> {
       limited.problem ?? 'no problem reported',
     ) && ok;
 
-  const wrongCode = await withFakeServer({ status: 401, delayMs: 1 }, (baseUrl) =>
-    withFakeServer({ status: 401, delayMs: 1 }, () => runSample({ ...base, baseUrl })),
+  const divergent = await withFakeServer(
+    { status: 401, delayMs: 1, knownCode: 'WRONG_PASSWORD' },
+    (baseUrl) => runSample({ ...base, baseUrl }),
   );
   ok =
     check(
-      wrongCode.problem === undefined,
-      'codes are compared per path',
-      'both paths returned INVALID_CREDENTIALS',
+      /known path returned code WRONG_PASSWORD/.test(divergent.problem ?? ''),
+      'a path-specific code aborts the run',
+      divergent.problem ?? 'no problem reported',
     ) && ok;
 
   if (!ok) {
