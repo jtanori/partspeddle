@@ -74,6 +74,14 @@ export interface PasswordResetTokenRecord {
   usedAt: Date | null;
 }
 
+export interface LoginAttemptRecord {
+  id: string;
+  emailHash: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+  createdAt: Date;
+}
+
 export interface AuditLogRecord {
   id: string;
   userId: string | null;
@@ -118,6 +126,13 @@ export interface AuthRepository {
   markPasswordResetTokenUsed(id: string): Promise<void>;
 
   writeAuditLog(entry: Omit<AuditLogRecord, 'id' | 'createdAt'>): Promise<void>;
+
+  /**
+   * Records a rejected login for an address that has no user row (Issue #20).
+   * The known-user path writes twice (updateUser + audit); this is what lets the
+   * unknown-user path cost the same.
+   */
+  recordLoginAttempt(attempt: Omit<LoginAttemptRecord, 'id' | 'createdAt'>): Promise<void>;
 }
 
 export interface OutboxEmail {
@@ -136,6 +151,7 @@ export interface InMemoryRepository extends AuthRepository {
     verificationTokens: Map<string, VerificationTokenRecord>;
     passwordResetTokens: Map<string, PasswordResetTokenRecord>;
     auditLogs: AuditLogRecord[];
+    loginAttempts: LoginAttemptRecord[];
     emails: OutboxEmail[];
   };
 }
@@ -151,6 +167,7 @@ export function createInMemoryRepository(): InMemoryRepository {
   const verificationTokens = new Map<string, VerificationTokenRecord>();
   const passwordResetTokens = new Map<string, PasswordResetTokenRecord>();
   const auditLogs: AuditLogRecord[] = [];
+  const loginAttempts: LoginAttemptRecord[] = [];
   const emails: OutboxEmail[] = [];
 
   return {
@@ -162,6 +179,7 @@ export function createInMemoryRepository(): InMemoryRepository {
       verificationTokens,
       passwordResetTokens,
       auditLogs,
+      loginAttempts,
       emails,
     },
 
@@ -270,6 +288,10 @@ export function createInMemoryRepository(): InMemoryRepository {
 
     async writeAuditLog(entry) {
       auditLogs.push({ ...entry, id: nextId(), createdAt: new Date() });
+    },
+
+    async recordLoginAttempt(attempt) {
+      loginAttempts.push({ ...attempt, id: nextId(), createdAt: new Date() });
     },
   };
 }
