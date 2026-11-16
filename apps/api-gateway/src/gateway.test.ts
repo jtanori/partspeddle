@@ -21,6 +21,7 @@ describe('api gateway route table', () => {
       '/api/v1/profile',
       '/api/v1/addresses',
       '/api/v1/saved-vehicles',
+      '/api/v1/sellers',
     ]) {
       expect(prefixes).toContain(prefix);
     }
@@ -60,14 +61,16 @@ describe('api gateway route table', () => {
       '/api/v1/profile': 4001,
       '/api/v1/addresses': 4002,
       '/api/v1/saved-vehicles': 4002,
+      '/api/v1/sellers': 4002,
     };
 
     for (const [prefix, port] of Object.entries(expected)) {
-      const upstream = upstreams.find((u) => u.prefix === prefix)!;
-      // env() falls back to localhost when the variable is unset.
-      expect(upstream.url).toContain(
-        process.env[`${upstream.name.toUpperCase().replace(/-/g, '_')}_URL`] ?? `localhost:${port}`,
-      );
+      const upstream = upstreams.find((u) => u.prefix === prefix);
+      expect(upstream, `${prefix} is not in the upstream table`).toBeDefined();
+      // Compare the port the proxy will actually dial. Building the expected
+      // string from the same env var that configured the upstream made this
+      // assertion vacuous: AUTH_SERVICE_URL=http://localhost:4002 still passed.
+      expect(new URL(upstream!.url).port, `${prefix} dials the wrong port`).toBe(String(port));
     }
   });
 
@@ -90,12 +93,23 @@ describe('api gateway route table', () => {
       expect(body.status).toBe('ok');
       expect(body.service).toBe('api-gateway');
       expect(body.upstreams).toHaveLength(upstreams.length);
+
+      // The count alone passes even when an entry is filed under the wrong name.
+      const listed = (body.upstreams as Array<{ prefix: string }>).map((u) => u.prefix);
+      for (const prefix of [
+        '/api/v1/profile',
+        '/api/v1/addresses',
+        '/api/v1/saved-vehicles',
+        '/api/v1/sellers',
+      ]) {
+        expect(listed).toContain(prefix);
+      }
     } finally {
       await app.close();
     }
   });
 
-  it('forwards the full /api/v1 path upstream (does not strip the prefix)', async () => {
+  it('forwards the full /api/v1 path upstream for every service prefix', async () => {
     // Regression: `rewritePrefix: ''` REPLACES the matched prefix with an
     // empty string, so GET /api/v1/auth/login was forwarded as GET /login and
     // 404'd — every service mounts its full path.
@@ -118,17 +132,30 @@ describe('api gateway route table', () => {
     // importing the gateway. Dynamic import after assignment is the reliable
     // way; a top-level import would have already captured localhost:4001.
     process.env.AUTH_SERVICE_URL = `http://127.0.0.1:${port}`;
+    process.env.USER_SERVICE_URL = `http://127.0.0.1:${port}`;
     vi.resetModules();
     const { buildGateway: buildFresh } = await import('./index');
     const app = await buildFresh();
     try {
-      const res = await app.inject({ method: 'GET', url: '/api/v1/auth/login' });
-      expect(res.statusCode).toBe(200);
-      expect(received).toContain('/api/v1/auth/login');
+      // One prefix per upstream owner: auth-service and user-service. A prefix
+      // added to the table but bound to the wrong upstream still 200s here only
+      // if the path survives the hop, which is what `received` asserts.
+      for (const path of [
+        '/api/v1/auth/login',
+        '/api/v1/profile/me',
+        '/api/v1/addresses',
+        '/api/v1/sellers',
+        '/api/v1/saved-vehicles',
+      ]) {
+        const res = await app.inject({ method: 'GET', url: path });
+        expect(res.statusCode, `${path} was not proxied`).toBe(200);
+        expect(received, `${path} was rewritten before reaching the upstream`).toContain(path);
+      }
     } finally {
       await app.close();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       delete process.env.AUTH_SERVICE_URL;
+      delete process.env.USER_SERVICE_URL;
     }
   });
 });

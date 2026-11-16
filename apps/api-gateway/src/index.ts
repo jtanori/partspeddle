@@ -98,6 +98,12 @@ export const upstreams: Upstream[] = [
     name: 'user-service',
   },
   {
+    prefix: '/api/v1/sellers',
+    url: env('USER_SERVICE_URL', 'http://localhost:4002'),
+    kind: 'service',
+    name: 'user-service',
+  },
+  {
     prefix: '/api/v1/listings',
     url: env('LISTING_SERVICE_URL', 'http://localhost:4003'),
     kind: 'service',

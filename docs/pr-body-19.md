@@ -54,7 +54,7 @@ The live matrix, for whoever has the stack up:
 curl -s -o /dev/null -w '%{http_code}\n' localhost:4000/api/v1/profile/me          # 401
 curl -s -o /dev/null -w '%{http_code}\n' localhost:4000/api/v1/addresses          # 401
 curl -s -o /dev/null -w '%{http_code}\n' localhost:4000/api/v1/saved-vehicles     # 401
-curl -s localhost:4000/health | jq -r '.upstreams[].prefix'                       # 17 entries
+curl -s localhost:4000/health | jq -r '.upstreams[].prefix'                       # 18 entries
 ```
 
 `401` is the success case: it means the gateway reached the service and the service answered. `404` means the routing fix did not take effect.
@@ -79,7 +79,17 @@ Revert the commit. The upstream list is declarative and the proxy registrations 
 
 ## 🔁 Review Rounds
 
-Round 1: self-review. The port map in the test was extended as well as the prefix list — presence alone would have passed even with `/api/v1/profile` pointed at user-service, which would have 404'd from the wrong process.
+**Round 1** (self-review): the port map in the test was extended as well as the prefix list — presence alone would have passed even with `/api/v1/profile` pointed at user-service.
+
+**Round 2** (external review, five findings, all addressed):
+
+1. `/api/v1/sellers` was still unreachable — added, with prefix, port, health and forwarding expectations. An audit of every `prefix:` under `services/*/src` confirms no other mounted service prefix is missing.
+2. The port assertion was vacuous when the env var was set — it built its expected string from the same variable that configured the upstream. It now parses `new URL(upstream.url).port`; with `AUTH_SERVICE_URL=http://localhost:4002` the suite fails.
+3. No forwarding test covered the new prefixes — the existing one is now a loop over five paths across both upstream owners, and fails when user-service is unreachable.
+4. `/health` asserted only the count — it now asserts the four new prefixes appear.
+5. Plan nits: 18 entries not 8, the baseline records `f49ee5e` as history rather than a live claim, and the observed failure is `1 failed | 4 passed`.
+
+Out of scope and reported, not fixed: `/api/v1/users` and `/api/v1/chat` are proxied to prefixes no service mounts (`user-service` mounts three prefixes, none of them `/users`), and the engine surface has its own gaps (`/api/v1/vehicles`, `/api/v1/parts`, `/api/v1/categories` unproxied; `/api/v1/search` points at an indexer with no routes). Those are pre-existing and belong in an audit issue of their own.
 
 ## ℹ️ Advisory Mode Note
 
