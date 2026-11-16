@@ -11,6 +11,7 @@ import type { TokenPair, JwtPayload } from '@partspeddle/auth';
 import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
 import type { AuthRepository, UserRecord } from './repository';
+import { createHash } from 'node:crypto';
 
 export interface AuthContext {
   ip?: string;
@@ -156,6 +157,10 @@ export class AuthService {
     if (!user || user.deletedAt) {
       // Constant-time: hash regardless so unknown emails cost the same.
       await verifyPassword(DUMMY_HASH, input.password);
+      // …and record the attempt, because hashing alone was not symmetric: the
+      // known-user path also writes twice below (updateUser + audit), which made
+      // a rejected login for a registered address measurably slower. Issue #20.
+      await this.recordUnknownLogin(input.email, context);
       throw new AuthServiceError('INVALID_CREDENTIALS', 'Invalid email or password', 401);
     }
 
@@ -304,6 +309,29 @@ export class AuthService {
     return { accessToken, refreshToken, accessTokenExpiresAt, refreshTokenExpiresAt };
   }
 
+  /**
+   * The unknown-user path's two writes, mirroring recordFailedLogin.
+   *
+   * Symmetry here is the point: with 4ms writes the known-user path used to cost
+   * ~8ms more per rejected login, which is a timing oracle for account
+   * existence. Measured in tests/security/login-timing.test.ts.
+   */
+  private async recordUnknownLogin(email: string, context: AuthContext) {
+    await this.repo.recordLoginAttempt({
+      emailHash: emailDigest(email),
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
+    });
+    // Same action as a known-user failure; the null user id is what marks it as
+    // an attempt against an address that has no account.
+    await this.repo.writeAuditLog({
+      userId: null,
+      action: 'LOGIN_FAILED',
+      ipAddress: context.ip ?? null,
+      userAgent: context.userAgent ?? null,
+    });
+  }
+
   private async recordFailedLogin(user: UserRecord, context: AuthContext) {
     const attempts = user.failedLoginAttempts + 1;
 
@@ -346,4 +374,14 @@ export class AuthService {
       userAgent: context.userAgent ?? null,
     });
   }
+}
+
+/**
+ * Stable digest of an address, for correlating repeated failed logins without
+ * storing the address itself. Not a privacy guarantee on its own — an email
+ * address is guessable, so a digest of one is still personal data; it is here to
+ * avoid keeping raw inputs, and the table needs a retention policy (#20).
+ */
+function emailDigest(email: string): string {
+  return createHash('sha256').update(email.trim().toLowerCase()).digest('hex');
 }
