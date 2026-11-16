@@ -9,10 +9,9 @@ import {
   ResetPasswordSchema,
 } from '@partspeddle/validators';
 import { AuthService, AuthServiceError } from '../services/auth-service';
-import { PrismaAuthRepository } from '../services/prisma-repository';
 
 export async function authRoutes(app: FastifyInstance) {
-  const authService = new AuthService(new PrismaAuthRepository(app.prisma), app.logger);
+  const authService = new AuthService(app.repository, app.logger, app.authOptions);
 
   // Stricter rate limit for auth endpoints
   const strictLimit = {

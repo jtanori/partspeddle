@@ -43,7 +43,18 @@ An issue is ready only when:
 Before writing code:
 
 - Read the Dependencies section.
-- Verify every blocking issue is merged/verified.
+  Do not trust issue state. Prove the dependency is in your branch's history:
+
+```bash
+git fetch origin
+git merge-base --is-ancestor <dependency-merge-sha> HEAD && echo "dependency SATISFIED" || echo "dependency MISSING"
+```
+
+Negative control (do this once, and re-do it whenever you change the check):
+a nonexistent SHA exits **128** ("no such object"), which is _not_ the same as
+"not an ancestor" (exit **1**). Build a real non-ancestor with
+`git commit-tree $(git rev-parse HEAD^{tree}) -p HEAD -m control`.
+
 - Verify migrations, services, env vars, and sample data exist.
 - If blocked, add `blocked:deps`, comment `Blocked by #N`, and stop.
 
@@ -156,3 +167,18 @@ A PR must not close many issues with a single `Closes #1, #2, ...` list unless i
 - explicit note that all issues were independently verified.
 
 This prevents marking large backlogs "done" while core paths remain stubbed.
+
+## Machine-readable definition of done
+
+Each issue carries a `<!-- verify -->` block naming the branch and the exact
+commands that must pass. `scripts/verify-issue.sh <issue>` reads it, verifies or
+fast-forwards the branch, runs the standard gates, then runs the issue suites
+only after explicit approval. Switching branches requires `ALLOW_SWITCH=1`.
+A missing block is a failure, not a skip.
+
+Issue text can specify arbitrary executables and arguments. Inspect the complete
+suite list and the issue's edit history before typing `RUN`; this is a trust
+decision, not a sandbox. For noninteractive use, `--trust-issue-suites` records
+the same explicit trust decision. Shell syntax and quoting are unsupported; put
+complex commands in a reviewed script instead. Do not grant trust to unreviewed
+issue text or to an unreviewed changed branch.

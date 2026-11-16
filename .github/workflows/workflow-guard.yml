@@ -24,34 +24,96 @@ jobs:
         run: |
           echo "::notice::Workflow Guard is advisory. Warnings do not block merge."
 
-          if ! printf '%s' "$PR_BODY" | grep -qE '(Closes|Fixes|Resolves) #[0-9]+'; then
-            echo "::warning::PR body should contain 'Closes #<issue>', 'Fixes #<issue>', or 'Resolves #<issue>'."
+          # Normalise before matching. Two defects made the previous version
+          # unable to fail on real input:
+          #   1. markdown emphasis: "closes **#2 only**" never matched a
+          #      'closes #N' regex, so a body that both closed and did not close
+          #      produced no contradiction warning;
+          #   2. the PR template's own HTML placeholder contained the literal
+          #      token 'does-not-close', so an *unfilled* template looked like a
+          #      deliberate decision.
+          # Strip comments, then fenced code blocks, then emphasis, then match.
+          # A fenced block is a quotation, not a declaration: evidence that
+          # pastes closing syntax as a fixture used to read as three real
+          # closings and contradict the body's own 'does not close' decision.
+          # GitHub does not close on a reference inside a code block either.
+          CLEAN="$(printf '%s' "$PR_BODY" | perl -0777 -pe 's/<!--.*?-->//gs; s/^```.*?^```//gms; s/[*_`~>]//g')"
+
+          has_close="$(printf '%s' "$CLEAN" | grep -ciE '(closes|fixes|resolves)[[:space:]]+#[0-9]+([[:space:]]*[,;]?[[:space:]]*#[0-9]+)*' || true)"
+          has_noclose="$(printf '%s' "$CLEAN" | grep -ciE '(does not close|does-not-close|not closing|no-close|stays open|remains open)' || true)"
+
+          if [ "${has_close:-0}" -eq 0 ] && [ "${has_noclose:-0}" -eq 0 ]; then
+            echo "::warning::PR body declares neither a closing keyword nor a 'does not close' decision."
+          fi
+          if [ "${has_close:-0}" -gt 0 ] && [ "${has_noclose:-0}" -gt 0 ]; then
+            echo "::warning::PR body both closes issues and says it does not. Resolve the contradiction."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 📐 Independent Plan vs Issue Plan'; then
             echo "::warning::PR body is missing the Independent Plan vs Issue Plan alignment section."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## ✅ Definition of Done'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## ✅ Definition of Done'; then
             echo "::warning::PR body is missing the Definition of Done checklist."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🧪 Test Evidence'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🧪 Test Evidence'; then
             echo "::warning::PR body is missing Test Evidence. Paste actual command output."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🖥 Manual Verification'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🖥 Manual Verification'; then
             echo "::warning::PR body is missing Manual Verification evidence."
           fi
 
-          if ! printf '%s' "$PR_BODY" | grep -qF '## 🚫 Anti-Scope Compliance'; then
+          if ! printf '%s' "$CLEAN" | grep -qF '## 🚫 Anti-Scope Compliance'; then
             echo "::warning::PR body is missing Anti-Scope Compliance."
           fi
 
-          issue_count="$(printf '%s' "$PR_BODY" | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
-          if [ "${issue_count:-0}" -gt 1 ]; then
-            if ! printf '%s' "$PR_BODY" | grep -qF 'per-issue evidence'; then
-              echo "::warning::This PR references multiple issues. Include per-issue evidence for every issue before merge."
+          # Provenance, per row of the table under the provenance heading. Asking
+          # only whether each token appears anywhere let the template's own
+          # legend and label column satisfy all three on an empty body.
+          prov_problem="$(printf '%s' "$CLEAN" | awk -F'|' '
+            /^## .*Provenance/ { inprov = 1; next }
+            /^## /            { inprov = 0 }
+            inprov && /^[[:space:]]*[|]/ {
+              n = split($0, f, "|")
+              if (n < 6) next
+              num = f[2]; lab = f[4]; ev = f[5]
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", num)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", lab)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", ev)
+              if (num !~ /^[0-9]+$/) next
+              rows++
+              if (lab !~ /(EXECUTED|DERIVED|NOT RUN)/) { print "row " num " carries no provenance label"; next }
+              if (length(ev) == 0) { print "row " num " carries no evidence" }
+            }
+            END { if (rows == 0) print "no provenance table rows found under the Evidence Provenance heading" }')"
+          if [ -n "$prov_problem" ]; then
+            while IFS= read -r problem; do
+              echo "::warning::Evidence provenance: $problem."
+            done <<< "$prov_problem"
+          fi
+
+          # A negative control is pasted output, not the word. The template's own
+          # example must not satisfy it, so placeholder lines are excluded. This
+          # reads the raw body because CLEAN strips '>', which made the previous
+          # 'revert ->' alternative unreachable -- it could never match.
+          # Limitation: a body that merely mentions the marker still passes. This
+          # rejects an empty body; it cannot judge evidence quality (that is R2).
+          neg_lines="$(printf '%s' "$PR_BODY" | grep -E 'revert ->' | grep -vc '(paste' || true)"
+          if [ "${neg_lines:-0}" -eq 0 ]; then
+            echo "::warning::No negative control shown. A test never observed failing is not evidence."
+          fi
+
+          # Per-issue evidence is only meaningful when the PR closes something.
+          # Warning on a PR that explicitly closes nothing was the unreachable
+          # branch of this check.
+          if [ "${has_close:-0}" -gt 0 ]; then
+            issue_count="$(printf '%s' "$CLEAN" | grep -oiE '(closes|fixes|resolves)[[:space:]]+#[0-9]+([[:space:]]*[,;]?[[:space:]]*#[0-9]+)*' | grep -oE '#[0-9]+' | sort -u | wc -l | tr -d ' ')"
+            if [ "${issue_count:-0}" -gt 1 ]; then
+              if ! printf '%s' "$CLEAN" | grep -qF 'per-issue evidence'; then
+                echo "::warning::This PR closes multiple issues. Include per-issue evidence for every issue before merge."
+              fi
             fi
           fi
 
@@ -88,6 +150,19 @@ jobs:
               missing=1
             fi
           done
+
+          if ! printf '%s' "$ISSUE_BODY" | grep -qiE 'issue type'; then
+            echo "::warning::Issue has no declared type (feature / verification / retro)."
+          fi
+
+          if ! printf '%s' "$ISSUE_BODY" | grep -qiE 'falsifiability|proven wrong'; then
+            echo "::warning::Issue states no falsifiability: what observation would prove it wrong?"
+          fi
+
+          # Machine-readable definition of done, consumed by scripts/verify-issue.sh.
+          if ! printf '%s' "$ISSUE_BODY" | grep -qF '<!-- verify'; then
+            echo "::warning::Issue has no '<!-- verify ... -->' block; verify-issue.sh cannot check it."
+          fi
 
           if [ "$missing" -ne 0 ]; then
             echo "::warning::Consider adding blocked:spec or spec:lightweight with an explanation. Human override is allowed."

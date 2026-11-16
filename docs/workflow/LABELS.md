@@ -1,60 +1,43 @@
-# Governance Labels
+# 🏷 Labels
 
-These labels support the advisory workflow. They are not hard CI blockers.
+**Last reconciled:** 2026-11-12, against `gh api repos/jtanori/partspeddle/labels?per_page=100 --jq '.[].name'`.
 
-## Status Labels
+The previous version of this document named labels that did not exist. An agent
+following it would attach a label, get a failure, and either stop or invent a
+workaround. Both are worse than the label not being documented at all.
 
-- `status:spec`
-- `status:ready`
-- `status:in-progress`
-- `status:in-review`
-- `status:merged`
-- `status:verified`
+Every label in §1 exists. `domain:auth` was created after the first pass; it is
+applied to issue #2 and belongs in §1, not §2. The reconciliation updates this document to match the labels observed via the
+GitHub API; it does not itself create labels.
 
-## Blockers
+## 1. Labels that exist
 
-- `blocked:spec`
-- `blocked:deps`
-- `needs:context`
-- `needs:evidence`
+- Kind: `type:bug`, `type:feature`, `type:security`.
+- Surface: `tech:ts`, `tech:rust`, `tech:nextjs`.
+- Product area: `domain:fitment`, `domain:logistics`, `domain:payments`,
+  `domain:chat`, `domain:auth`.
+- Priority: `P0-critical`, `P1-high`, `P2-medium`.
+- Process: `governance`, `documentation`, `amended`.
+- Status: `status:ready`, `status:spec`, `status:in-progress`,
+  `status:in-review`, `status:merged`, `status:verified`.
+- Blockers: `blocked:deps`, `blocked:spec`, `needs:evidence`, `needs:context`.
+- Plan drift: `drift:trivial`, `drift:severe`, `spec:lightweight`.
+- GitHub defaults, inherited: `enhancement`, `bug`, `question`, `help wanted`,
+  `good first issue`, `duplicate`, `invalid`, `wontfix`, `accessibility`.
 
-## Drift / Amendments
+## 2. Labels this repo references but has not created
 
-- `drift:trivial`
-- `drift:moderate`
-- `drift:severe`
-- `amended`
-- `spec:lightweight`
+None. Every label named in `docs/workflow/*`,
+`.github/ISSUE_TEMPLATE/feature.yml` and `.github/pull_request_template.md`
+exists and is listed in §1. Remove a row by creating the label and adding it to
+§1, or by deleting the reference in the docs. Do not leave a third state.
 
-## Existing Domain Labels
+## 3. Rule
 
-Keep existing labels such as:
+`docs/workflow/*`, `.github/ISSUE_TEMPLATE/feature.yml` and
+`.github/pull_request_template.md` may only reference labels listed in §1 or §2.
+Adding a label to a document without adding it here is how the gap above happened.
 
-- `P0-critical`
-- `P1-high`
-- `tech:rust`
-- `tech:ts`
-- `tech:nextjs`
-- `domain:*`
-
-## Optional GitHub CLI Bootstrap
-
-Run manually if desired:
-
-```bash
-gh label create "status:spec" --color "d4c5f9" --description "Issue is being specified" --force
-gh label create "status:ready" --color "0e8a16" --description "Issue passed readiness gate" --force
-gh label create "status:in-progress" --color "fbca04" --description "Work is active" --force
-gh label create "status:in-review" --color "1d76db" --description "PR is open" --force
-gh label create "status:merged" --color "5319e7" --description "PR merged" --force
-gh label create "status:verified" --color "2e7d32" --description "Verified after merge/staging" --force
-gh label create "blocked:spec" --color "b60205" --description "Issue lacks required context" --force
-gh label create "blocked:deps" --color "b60205" --description "Dependencies are not complete" --force
-gh label create "needs:context" --color "e99695" --description "More issue context needed" --force
-gh label create "needs:evidence" --color "e99695" --description "PR or issue lacks proof" --force
-gh label create "drift:trivial" --color "c5def5" --description "Minor plan drift" --force
-gh label create "drift:moderate" --color "fef2c0" --description "Moderate plan drift" --force
-gh label create "drift:severe" --color "d93f0b" --description "Severe architecture/scope/security drift" --force
-gh label create "amended" --color "bfd4f2" --description "Issue amended after discovery" --force
-gh label create "spec:lightweight" --color "ededed" --description "Intentional lightweight issue" --force
-```
+Negative control: for every label named in those files,
+`gh api repos/jtanori/partspeddle/labels/<name>` must return HTTP 200. A 404 is a
+failure, not a warning. Run it before citing a label in a doc, PR or review.

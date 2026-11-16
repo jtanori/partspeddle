@@ -4,16 +4,33 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import cookie from '@fastify/cookie';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
-import { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '@prisma/client';
 import { createLogger } from '@partspeddle/logger';
 import { resolveCookieSecret } from '@partspeddle/auth';
 import { registerRoutes } from './routes';
 import { errorHandler } from './middleware/error-handler';
 import type { ZodFastifyInstance } from './types';
+import type { AuthRepository } from './services/repository';
+import type { AuthServiceOptions } from './services/auth-service';
 
-export async function buildServer(): Promise<ZodFastifyInstance> {
+export interface BuildServerDeps {
+  /** Defaults to the Prisma-backed repository. BDD swaps in memory. */
+  repository?: AuthRepository;
+  /** AuthService overrides (clock, email sink, secrets). */
+  authOptions?: AuthServiceOptions;
+}
+
+export async function buildServer(deps: BuildServerDeps = {}): Promise<ZodFastifyInstance> {
   const logger = createLogger('auth-service');
-  const prisma = new PrismaClient();
+  // Only touch Prisma when we actually need a database. When a repository is
+  // supplied (BDD, and any future test harness) the service runs with no
+  // database, no engine download and no generated client.
+  const prisma = deps.repository
+    ? ({ $disconnect: async () => undefined } as unknown as PrismaClient)
+    : new (await import('@prisma/client')).PrismaClient();
+  const repository =
+    deps.repository ??
+    new (await import('./services/prisma-repository')).PrismaAuthRepository(prisma);
 
   const app = Fastify({
     logger: false,
@@ -28,6 +45,8 @@ export async function buildServer(): Promise<ZodFastifyInstance> {
   // Decorators
   app.decorate('prisma', prisma);
   app.decorate('logger', logger);
+  app.decorate('repository', repository);
+  app.decorate('authOptions', deps.authOptions ?? {});
 
   // Plugins
   await app.register(helmet, { contentSecurityPolicy: false });
@@ -55,7 +74,7 @@ export async function buildServer(): Promise<ZodFastifyInstance> {
   await registerRoutes(app);
 
   app.addHook('onClose', async () => {
-    await prisma.$disconnect();
+    if (!deps.repository) await prisma.$disconnect();
   });
 
   return app;

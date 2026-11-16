@@ -7,3 +7,11 @@ coverage
 target
 *.min.js
 pnpm-lock.yaml
+
+# Historical inputs, kept byte-for-byte: prettier formatting them would make
+# the fixture stop being the artifact it claims to be (Issue #18, R4).
+scripts/fixtures/
+
+# The PR #21 body is a delivery artifact for gh pr edit, kept byte-identical to
+# what was replayed against the guard; prettier reflowing it would change it.
+docs/pr-body-21.md
