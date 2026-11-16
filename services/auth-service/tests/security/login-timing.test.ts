@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword } from '@partspeddle/auth';
+// Shared with scripts/measure-deployed-login-timing.ts: two copies of these
+// drifted, and a deployed table built with a different percentile is not
+// comparable to this one (issue #24 asked for comparable).
+import { median, percentile } from '../../scripts/timing-stats';
 import { AuthService, AuthServiceError } from '../../src/services/auth-service';
 import type { AuthRepository, UserRecord } from '../../src/services/repository';
 import type { Logger } from '@partspeddle/logger';
@@ -56,17 +60,6 @@ const MAX_RATIO_DEVIATION = 0.25;
 /** Below this median, a ratio is meaningless noise; fall back to a floor. */
 const MIN_BASE_MS = 20;
 const SMALL_BASE_MAX_DIFF_MS = 5;
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  return sorted.length % 2 === 0 ? (sorted[mid - 1] + sorted[mid]) / 2 : sorted[mid];
-}
-
-function percentile(values: number[], p: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length))];
-}
 
 function fakeLogger(): Logger {
   const noop = () => undefined;
