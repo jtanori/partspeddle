@@ -77,6 +77,25 @@ psql_do() {
   docker compose exec -T postgres psql -U "$DB_USER" -d "$1" -v ON_ERROR_STOP=1 -c "$2" 2>&1
 }
 
+# For values that get parsed: -tA drops the header rule and the column padding.
+# Without it, " Listing " never equals "Listing" and a healthy database reads as
+# empty — which is exactly the false alarm this replaces.
+psql_val() {
+  docker compose exec -T postgres psql -U "$DB_USER" -d "$1" -tA -c "$2" 2>/dev/null
+}
+
+for extra in packages/db/.env packages/db/prisma/.env; do
+  if [ -f "$extra" ]; then
+    extra_url="$(grep -E '^DATABASE_URL=' "$extra" | head -1 | sed 's/^DATABASE_URL=//; s/^"//; s/"$//')"
+    if [ "$extra_url" != "$URL" ]; then
+      echo "  warn   $extra sets a different DATABASE_URL:" >&2
+      echo "           $extra_url" >&2
+      echo "         Prisma loads that file when it runs from packages/db, so it can" >&2
+      echo "         report a database as 'in sync' while this script checks another." >&2
+    fi
+  fi
+done
+
 echo "  step   container"
 docker compose ps postgres 2>&1 | tail -2 || { echo "  FAIL   docker compose unavailable" >&2; exit 1; }
 
@@ -90,23 +109,23 @@ fi
 echo "         ok"
 
 echo "  step   schema"
-tables="$(psql_do "$DB_NAME" \"select table_name from information_schema.tables where table_schema='public' order by 1\" 2>&1)"
-if printf '%s' "$tables" | grep -qx 'Listing'; then
-  echo "         \"Listing\" present (Prisma's default name: model Listing has no @@map)"
+TABLES="$(psql_val "$DB_NAME" "select table_name from information_schema.tables where table_schema='public' order by 1")"
+TABLE_COUNT="$(printf '%s\n' "$TABLES" | grep -c . || true)"
+if printf '%s\n' "$TABLES" | grep -qx 'Listing'; then
+  echo "         \"Listing\" present — $(printf '%s\n' "$TABLES" | grep -cx 'Listing') table, $TABLE_COUNT in public"
+  echo "         (Prisma's default name: model Listing has no @@map)"
   SCHEMA_OK=1
-elif printf '%s' "$tables" | grep -qix 'listings'; then
-  echo "         listings present (mapped)"
+elif printf '%s\n' "$TABLES" | grep -qix 'listings'; then
+  echo "         listings present (mapped), $TABLE_COUNT tables in public"
   SCHEMA_OK=1
 else
-  echo "         neither \"Listing\" nor listings is present — the schema was never applied"
+  echo "         neither \"Listing\" nor listings is present ($TABLE_COUNT tables in public)"
   SCHEMA_OK=0
 fi
-if printf '%s' "$tables" | grep -qx 'Listing' && ! printf '%s' "$tables" | grep -qx 'listings'; then
-  echo "         note: the fitment importer writes unquoted \`INTO listings\`, which"
-  echo "         Postgres folds to lowercase. \"Listing\" and listings are different"
-  echo "         tables, so the importer fails with 'relation \"listings\" does not"
-  echo "         exist' even though the schema is applied. That is a schema mapping"
-  echo "         gap, not a database fault: see docs/issues/fitment-listings-mapping.md"
+if printf '%s\n' "$TABLES" | grep -qx 'Listing' && ! printf '%s\n' "$TABLES" | grep -qx 'listings'; then
+  echo "         note: the fitment importer writes unquoted INTO listings, which"
+  echo "         Postgres folds to lowercase, so it cannot see \"Listing\". That is"
+  echo "         a schema mapping gap, not a database fault — issue #25."
 fi
 
 echo "  step   migration ledger"
