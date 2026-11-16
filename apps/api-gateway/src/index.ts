@@ -77,6 +77,26 @@ export const upstreams: Upstream[] = [
     kind: 'service',
     name: 'user-service',
   },
+  // Mounted by auth-service and user-service but absent from this table until
+  // #19, so they 404'd through the gateway and worked only on the service ports.
+  {
+    prefix: '/api/v1/profile',
+    url: env('AUTH_SERVICE_URL', 'http://localhost:4001'),
+    kind: 'service',
+    name: 'auth-service',
+  },
+  {
+    prefix: '/api/v1/addresses',
+    url: env('USER_SERVICE_URL', 'http://localhost:4002'),
+    kind: 'service',
+    name: 'user-service',
+  },
+  {
+    prefix: '/api/v1/saved-vehicles',
+    url: env('USER_SERVICE_URL', 'http://localhost:4002'),
+    kind: 'service',
+    name: 'user-service',
+  },
   {
     prefix: '/api/v1/listings',
     url: env('LISTING_SERVICE_URL', 'http://localhost:4003'),

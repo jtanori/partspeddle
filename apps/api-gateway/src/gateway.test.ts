@@ -17,6 +17,10 @@ describe('api gateway route table', () => {
       '/api/v1/payments',
       '/api/v1/chat',
       '/api/v1/disputes',
+      // Mounted by the services but missing from the table until #19.
+      '/api/v1/profile',
+      '/api/v1/addresses',
+      '/api/v1/saved-vehicles',
     ]) {
       expect(prefixes).toContain(prefix);
     }
@@ -53,6 +57,9 @@ describe('api gateway route table', () => {
       '/api/v1/payments': 4005,
       '/api/v1/chat': 4006,
       '/api/v1/disputes': 4007,
+      '/api/v1/profile': 4001,
+      '/api/v1/addresses': 4002,
+      '/api/v1/saved-vehicles': 4002,
     };
 
     for (const [prefix, port] of Object.entries(expected)) {
@@ -61,6 +68,16 @@ describe('api gateway route table', () => {
       expect(upstream.url).toContain(
         process.env[`${upstream.name.toUpperCase().replace(/-/g, '_')}_URL`] ?? `localhost:${port}`,
       );
+    }
+  });
+
+  it('404s an unmounted prefix instead of proxying it (#19: no catch-all)', async () => {
+    const app = await buildGateway();
+    try {
+      const res = await app.inject({ method: 'GET', url: '/api/v1/not-a-mount' });
+      expect(res.statusCode).toBe(404);
+    } finally {
+      await app.close();
     }
   });
 
