@@ -63,9 +63,11 @@ Self-test (no deployment, `--self-test`):
   ✔ RTT is a median of several samples  n=3
   ✔ lockout aborts the run  account locked (423) on a@example.com
   ✔ rate limit aborts the run  rate limited (429) — raise --max-req-per-minute spacing
-  ✔ codes are compared per path  both paths returned INVALID_CREDENTIALS
+  ✔ a path-specific code aborts the run  known path returned code WRONG_PASSWORD on known-a@example.com, expected INVALID_CREDENTIALS
 self-test passed
 ```
+
+Falsifiability of that last check, by mutation: deleting the per-sample `sample.code !== EXPECTED_CODE` block turns it into `✘ a path-specific code aborts the run  no problem reported` and `self-test FAILED`. Round-3 review found the previous version of this check could not fail — two identical fakes were nested, so the outer one never received a request.
 
 `tsc --noEmit` rc=0, `prettier --check` clean.
 
@@ -75,7 +77,9 @@ Run against a fake HTTP server, not against the auth service: the point of this 
 
 ## 🚫 Anti-Scope Compliance
 
-One new script plus a two-line correction to the plan document's file path (`tsx` is a dependency of `@partspeddle/auth-service`, not the root, so the script lives with that package rather than in the root `scripts/`). No service change, no dependency, no lockfile change, no workflow change.
+Seven files: `scripts/measure-deployed-login-timing.ts` and `scripts/timing-stats.ts` (new), `tsconfig.scripts.json` (new), one line in `package.json` chaining it into `typecheck`, the harness switching to the shared statistics, the doc's verify block, and this body. No service change, no dependency, no lockfile change, no workflow change.
+
+The script lives under `services/auth-service/scripts/` rather than the root `scripts/` because `tsx` is that package's dependency; the plan's `**Files.**` line for 4a still says otherwise and is corrected in #30's round-3 commit.
 
 ## 🔒 Security & Observability Checklist
 
@@ -97,9 +101,15 @@ Delete the file. Nothing imports it.
 4. **The script was outside `tsc`** — `tsconfig.json` includes only `src/**/*`. Added `tsconfig.scripts.json` and chained it into `typecheck`; both configs now exit 0, and `scripts/bdd-run.ts` is covered for the first time as a side effect.
 5. **`--pairs 0` / `abc` produced NaN and exit 0** — arguments are validated as integers with a minimum, and refused with a message.
 6. **One `n` for two paths of different length** — the report prints `n=<unknown> unknown / <known> known`.
-7. **Doc drift** — `docs/issues/deployment-login-timing.md`'s verify block pointed at `scripts/measure-login-timing.ts`, which never existed. It now runs `--self-test`, which is why that mode exists: the block can pass without a deployment. The plan's path correction is in #30's diff.
+7. **Doc drift** — `docs/issues/deployment-login-timing.md`'s verify block pointed at `scripts/measure-login-timing.ts`, which never existed. It now runs `--self-test`, which is why that mode exists: the block can pass without a deployment. The plan's path correction is in #30's round-3 commit, not its existing diff.
 
 Also: RTT is now the median of three `GET /health` samples rather than a single `HEAD` — stated in the code, because a single request cannot tell a 2 ms RTT from a scheduling blip, and some proxies answer HEAD on a different path.
+
+**Round 3** (external review, three findings):
+
+1. **The self-test's code check could not fail** — it nested two identical fakes, so the outer server never received a request, and deleting the per-sample assertion left the self-test green. The fake now takes a `knownCode`, the check asserts the abort, and the mutation above is the proof. The `base` fixtures were renamed to `known-a@…` at the same time: the fake discriminates on the address prefix, and with `a@example.com` the divergence could not be produced at all — which is how the first attempt at this fix failed its own test.
+2. **Stale anti-scope and exit codes** — "one new script" is seven files, and "exits 2 rather than failing a build" ignored that `--self-test` exits 1. Both corrected; so is the claim that the plan correction was already in #30's diff.
+3. **Dead branch removed** — the end-of-run cross-path comparison was unreachable once each sample is checked on the spot.
 
 **Round 1** (self-review) caught two things before running. The service rate limits login to 10/minute (`src/routes/auth.ts` `strictLimit`) and locks an account after 5 failed attempts (`MAX_FAILED_ATTEMPTS`), so an unpaced 60-pair run would have produced a wall of 429s and a locked account instead of a table. Both are now first-class: pacing is on by default at exactly the service's limit, each known address is used at most 4 times, and a run that would exceed its account budget refuses to start.
 
