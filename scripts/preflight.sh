@@ -140,7 +140,23 @@ else
   row SKIP "pr-body-check" "script not present on this branch"
 fi
 
-# 6 — bash 3.2 portability. Two rows, because they answer different questions:
+# 6 — the lessons file enforces its own format (docs/LESSONS.md, L-0001..): every
+#     entry has its fields, every quoted guard path exists, and the Unmechanized
+#     list matches the entries that really have no guard. The count of
+#     attention-only lessons is printed so the debt is visible, not forgotten.
+if [ -x scripts/lessons-check.sh ]; then
+  capture ./scripts/lessons-check.sh
+  LESSONS_TALLY="$(printf '%s\n' "$OUT" | grep -E '^  [0-9]+ entries' | sed 's/^ *//')"
+  if [ "$RC" -eq 0 ]; then
+    row PASS "lessons-check" "${LESSONS_TALLY:-clean}"
+  else
+    row FAIL "lessons-check" "$(first_err "$OUT")"
+  fi
+else
+  row SKIP "lessons-check" "script not present on this branch"
+fi
+
+# 7 — bash 3.2 portability. Two rows, because they answer different questions:
 #     the scan asks whether a bash-4 construct is used at all; the parse row
 #     asks whether this machine's /bin/bash accepts the scripts, and can only
 #     answer on a machine whose /bin/bash is 3.2.
