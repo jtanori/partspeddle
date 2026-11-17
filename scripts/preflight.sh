@@ -110,6 +110,17 @@ if [ "$RC" -eq 0 ]; then row PASS "guard-selftest" "${GUARD_TALLY:-exit 0}"
 else row FAIL "guard-selftest" "${GUARD_TALLY:-exit $RC — $(first_err "$OUT")}"; fi
 fi
 
+# 3b — the pre-commit hook must refuse a stale base and allow a deliberate
+#      deletion. A hook that never blocks is decoration; one that blocks routine
+#      work gets --no-verify, so both halves are tested (L-0005).
+if [ ! -x scripts/pre-commit-selftest.sh ]; then row SKIP "pre-commit-selftest" "not in this tree"
+else
+capture ./scripts/pre-commit-selftest.sh
+PCH_TALLY="$(printf '%s\n' "$OUT" | grep -E '^PASS [0-9]+ +FAIL [0-9]+' | tail -1)"
+if [ "$RC" -eq 0 ]; then row PASS "pre-commit-selftest" "${PCH_TALLY:-exit 0}"
+else row FAIL "pre-commit-selftest" "${PCH_TALLY:-exit $RC — $(first_err "$OUT")}"; fi
+fi
+
 # 4 — the verifier's own selftest, including injection and consent cases.
 if [ ! -x scripts/verify-issue-selftest.sh ]; then row SKIP "verify-issue-selftest" "not in this tree"
 else
