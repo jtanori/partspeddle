@@ -16,14 +16,14 @@ Closes #23 — `profile.ts` read `app.prisma` instead of the injected repository
 
 ## 🧾 Evidence Provenance
 
-| #   | Claim                                              | Label    | Evidence                                                                                                                                                                                                                                                                                                           |
-| --- | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | the routes were unreachable through the seam       | EXECUTED | before the fix: `4 failed \| 2 passed (6)`, each `expected 500 to be 200`                                                                                                                                                                                                                                          |
-| 2   | they work through the seam now                     | EXECUTED | after: `9 passed (9)`; `prisma-repository` `6 passed (6)`                                                                                                                                                                                                                                                          |
-| 3   | the rest of the service still passes               | EXECUTED | `57 passed \| 5 skipped (62)`; the 5 skips are the DB-backed integration tests                                                                                                                                                                                                                                     |
-| 4   | the in-memory double and Prisma agree on the shape | DERIVED  | read from both bindings: `findProfile` returns `{user, buyerProfile, sellerProfile}`, and the route sends `{…user, buyerProfile, sellerProfile}`. Not executed against a database                                                                                                                                  |
-| 5   | the whole gate battery is clean                    | EXECUTED | `preflight.sh` → 8 passed / 1 failed / 1 skipped; the FAIL is the #18 branch pin                                                                                                                                                                                                                                   |
-| 6   | the new declarations typecheck                     | EXECUTED | `pnpm typecheck` (src, scripts and tests projects) exits 0, and `tsc -p tsconfig.tests.json --listFiles` includes `prisma-repository.test.ts`. Rounds 1-3 reported 4 `@prisma/client` errors; that was a checkout with no installed dependencies - `main` is 0 when installed, and 4 when `node_modules` is absent |
+| #   | Claim                                              | Label    | Evidence                                                                                                                                                                                                                                                                                                                                                      |
+| --- | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | the routes were unreachable through the seam       | EXECUTED | before the fix: `4 failed \| 2 passed (6)`, each `expected 500 to be 200`                                                                                                                                                                                                                                                                                     |
+| 2   | they work through the seam now                     | EXECUTED | after: `9 passed (9)`; `prisma-repository` `8 passed (8)`                                                                                                                                                                                                                                                                                                     |
+| 3   | the rest of the service still passes               | EXECUTED | `57 passed \| 5 skipped (62)`; the 5 skips are the DB-backed integration tests                                                                                                                                                                                                                                                                                |
+| 4   | the in-memory double and Prisma agree on the shape | DERIVED  | read from both bindings: `findProfile` returns `{user, buyerProfile, sellerProfile}`, and the route sends `{…user, buyerProfile, sellerProfile}`. Not executed against a database                                                                                                                                                                             |
+| 5   | the whole gate battery is clean                    | EXECUTED | `preflight.sh` → 8 passed / 1 failed / 1 skipped; the FAIL is the #18 branch pin                                                                                                                                                                                                                                                                              |
+| 6   | the new declarations typecheck                     | EXECUTED | `pnpm typecheck` exits 0 **with a generated client**, and `tsc -p tsconfig.tests.json --listFiles` includes `prisma-repository.test.ts`. Without generation the same tree reports 4 errors, `has no exported member 'PrismaClient'` - reproduced by moving `.prisma/client` aside (4 errors) and back (0). Environment-dependent, not a property of this code |
 
 revert -> the routes answer 500 again through the seam, and `profile-routing` fails 7 of 9
 
@@ -35,7 +35,7 @@ revert -> the routes answer 500 again through the seam, and `profile-routing` fa
 - [x] The `preferredLang`-belongs-to-`User` split moved into the repository
 - [x] Negative control committed first and failing (`f9d22a4`)
 - [x] `buildServer()` with no arguments unchanged
-- [x] No status, body or authz change
+- [x] No status, body or authz change apart from the one agreed in review: `PATCH /buyer` for a user with no buyer profile answers 404, not 500
 - [x] `preflight.sh` no new FAIL
 
 ## 🧪 Test Evidence
@@ -68,10 +68,11 @@ Full package:
  ✓ tests/security/login-timing.test.ts  (4 tests) 52067ms
  ✓ tests/unit/prod-secret-guard.test.ts  (7 tests) 42ms
  ✓ tests/unit/login-enumeration-resistance.test.ts  (7 tests) 1126ms
- ✓ tests/unit/profile-routing.test.ts  (6 tests) 327ms
+ ✓ tests/unit/profile-routing.test.ts  (9 tests) 327ms
+ ✓ tests/unit/prisma-repository.test.ts  (8 tests) 8ms
  ↓ tests/integration/registration.test.ts  (5 tests | 5 skipped)
  ✓ tests/bdd/harness.test.ts  (3 tests) 1627ms
- Test Files  6 passed | 1 skipped (7)
+ Test Files  7 passed | 1 skipped (8)
       Tests  57 passed | 5 skipped (62)
 ```
 
@@ -111,7 +112,7 @@ Nine files across twelve commits: `tests/unit/profile-routing.test.ts` (rewritte
 **Round 2** (external review, five findings, two of them medium):
 
 1. **`sellerProfile` was untested, and the suite could not fail without it.** `grep seller profile-routing.test.ts` was empty. Mutation: make the in-memory `findProfile` return `sellerProfile: null` → 6/6 stayed green. Fixed with a seller `GET /me` case; the same mutation now fails it (`expected { …(15) } to match object { role: 'SELLER', …(2) }`).
-2. **`PATCH /buyer` 500'd for a user with no buyer profile, after writing `preferredLang`.** Reproduced through the seam before fixing: `expected 500 to be 404`, and with the assertions reordered, `expected 'ES' to be 'EN'`. Note the mutation has moved: with the round-3 `if (!updated)` check in place, deleting only the pre-check leaves that check, so the same mutation now fails with `expected 'ES' to be 'EN'` rather than the 500 — the language was committed before the missing profile threw. The service now resolves the profile first and answers `404 NOT_FOUND` (`Buyer profile not found`), writing nothing. Mutation: delete the pre-check → the new test fails with `expected 500 to be 404`.
+2. **`PATCH /buyer` 500'd for a user with no buyer profile, after writing `preferredLang`.** Reproduced through the seam before fixing: `expected 500 to be 404`, and with the assertions reordered, `expected 'ES' to be 'EN'`. **Correction (round 5):** the pre-check is now redundant. Deleting `if (!existing.buyerProfile)` leaves 17/17 green, because the round-3 transaction returns `null` and `if (!updated)` produces the same 404. It stays as a fast path — one read instead of opening a transaction for an obvious 404 — and is not the thing any test pins. The mutation that does fail is reverting the two writes to sequential ones — the language was committed before the missing profile threw. The service now resolves the profile first and answers `404 NOT_FOUND` (`Buyer profile not found`), writing nothing. Mutation: delete the pre-check → the new test fails with `expected 500 to be 404`.
 3. **Provenance labels were too generous.** Row 4 was `EXECUTED` but only reads both bindings, and row 6's "adds no type errors" leaned on a tsc run that stops early. Row 4 is now `DERIVED`; row 6 claims only what was measured, with the caveat stated.
 4. **`8ad4717` did not exist on this branch.** That was the control commit on the author's branch; the PR's control is `f9d22a4`. Both citations corrected.
 5. **"stub Prisma client"** reworded in the test's doc comment to describe what it is — a stand-in with no model accessors.
@@ -125,6 +126,17 @@ Nine files across twelve commits: `tests/unit/profile-routing.test.ts` (rewritte
 5. **The preflight rows understated the run.** A clean run here is 8 passed / 1 failed / 1 skipped, not 8/0/2 — the row pointed at a FAIL in the same sentence.
 6. **Four sections were stale** after rounds 2–3: test counts, the rollback number, the anti-scope file list, the Limits claim about the Prisma binding, and the round-2 mutation message.
 
+**Round 5** (external re-review of round 4, six findings — all about the body, one about a claim I made twice):
+
+1. **The round-2 pre-check is redundant and the body said a test pinned it.** Deleting `if (!existing.buyerProfile)` leaves 17/17 green: the round-3 transaction returns `null` and `if (!updated)` produces the same 404. Kept as a fast path — one read instead of opening a transaction — and the false mutation claim is corrected in round 2's item.
+2. **The DoD still asserted no status change** while the alignment row above it named one. The DoD line now names it too.
+3. **Provenance row 2 said `prisma-repository` 6 passed; it is 8.**
+4. **The full-package block was stale** — `profile-routing (6 tests)`, no `prisma-repository.test.ts`, `6 passed | 1 skipped (7)`. Now 9 and 8 tests, `7 passed | 1 skipped (8)`.
+5. **The typecheck claim was environment-dependent and I had it backwards.** I wrote that the four `@prisma/client` errors meant "no installed dependencies". The reviewer measured the opposite pairing and was right. Reproduced here by moving `.prisma/client` aside and back: absent → 4 errors, `has no exported member 'PrismaClient'`; present → 0. Dependencies were installed throughout.
+6. **The real limit moved and the Limits section missed it.** Types resolve once generated, but the engine binary cannot be downloaded, so `new PrismaClient()` throws `did not initialize yet` — the no-argument `buildServer()` path is verified by reading, not execution. Limits now says that.
+
+The lesson from 5 is recorded in `docs/LESSONS.md` (`L-0001`'s neighbour in spirit): a check whose result flips with environment state must be reported with the state, not as a property of the code.
+
 **Round 3** (self-review of the round-2 reply's own loose end):
 
 1. **A vanished buyer profile still produced a 500.** Round 2's pre-check closed the deterministic path but not the window between the check and the write: `buyerProfile.update` raises `P2025`, and nothing mapped it. `PrismaAuthRepository.updateBuyerProfile` now returns `null` for `P2025` (anything else is rethrown), the in-memory double returns `null` for the same case, and the service turns that into the same `404 NOT_FOUND`. Two tests pin it: a routed case where the repository reports the row gone mid-request (`expected 200 to be 404` when the mapping is removed), and a direct `P2025` case (`expected null` fails when the catch is removed).
@@ -135,6 +147,7 @@ Nine files across twelve commits: `tests/unit/profile-routing.test.ts` (rewritte
 
 ## ℹ️ Limits
 
-- **`tsc` cannot run clean here.** `prisma generate` downloads engines from `binaries.prisma.sh`, which this sandbox cannot reach, so `@prisma/client` exports nothing. The 4 resulting errors are identical with and without this PR's changes; I ran both to prove it rather than assume it.
+- **`tsc` is environment-dependent, not broken.** With `.prisma/client` generated, `pnpm typecheck` exits 0 on this branch and on `main`; with it absent, both report the same 4 `has no exported member 'PrismaClient'` errors. The generated client is not committed, so a fresh sandbox can land on either result. The four errors `prisma generate` downloads engines from `binaries.prisma.sh`, which this sandbox cannot reach, so `@prisma/client` exports nothing. The 4 resulting errors are identical with and without this PR's changes; I ran both to prove it rather than assume it.
 - **`verify-issue 18` FAILs on this branch by design.** Its verify block says `branch = main`; on `arena/a25f5404-partspeddle` it refuses. While the tree was dirty it reported SKIP instead, which is why the same battery read 8/0/2 earlier in the session.
+- **`buildServer()` with no arguments is verified by reading, not execution.** That path constructs `new PrismaClient()`, and the generated client ships without an engine binary here — `prisma generate` cannot download one from `binaries.prisma.sh` — so construction throws `@prisma/client did not initialize yet` at runtime. The code path is unchanged and reviewed; it is not executed.
 - **No live database.** The Prisma binding of the two new repository methods is executed against a fake client in `prisma-repository.test.ts`, never against a database: the integration suite is skipped without one.
