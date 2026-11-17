@@ -111,6 +111,9 @@ Paste command output, curl transcripts, DB counts, screenshots, logs, and manual
 - Do not amend or force-push `main` when open PRs/branches exist.
 - Prefer PRs for reviewable work.
 - Do not rewrite shared history.
+- A handover must carry its own state: fetch the ref, name the branch, cite full
+  SHAs, in one command — and run it against the target ref before sending it.
+  See `L-0002`.
 
 ## Definition of Done for Agents
 
@@ -138,11 +141,33 @@ read code and concluded), or `NOT RUN` (required, deliberately skipped, with a
 reason). Unlabelled evidence is read as EXECUTED by everyone downstream,
 including you in six weeks.
 
+A citation is evidence only if it resolves: a SHA in a document must exist on the
+branch that document ships on. `L-0001`, guarded by `scripts/pr-body-check.sh`.
+
 ## 12. Every fix carries a negative control
 
 Show the test failing when the fix is reverted. A test never observed failing is
 a hypothesis. Reverting must be observable: disable the guard, delete the
 condition, restore the old branch — and paste both outputs.
+
+A test that stubs the method under test cannot fail. `L-0003` records two review
+rounds lost to exactly that.
+
+## Lessons
+
+`docs/LESSONS.md` records the mistakes that produced these rules, the mechanism
+behind each, and the guard that now catches it. When a rule here changes, say
+which lesson it answers; when a new mistake costs a review round, add an entry in
+the PR that fixes it and wire the rule to it.
+
+| Lesson   | Answer it drove                                                         |
+| -------- | ----------------------------------------------------------------------- |
+| `L-0001` | rule 11 — a citation must resolve on the branch that ships the document |
+| `L-0002` | rule 10 — a handover must carry its own state                           |
+| `L-0003` | rule 12 — a test that cannot fail is not a negative control             |
+
+`scripts/lessons-check.sh` fails when an entry is missing a field, names a guard
+that does not exist, or is absent from the Unmechanized list it belongs to.
 
 ## Human Override
 
