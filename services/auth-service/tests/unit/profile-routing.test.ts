@@ -188,6 +188,36 @@ describe('PATCH /api/v1/profile/buyer — a user with no buyer profile', () => {
   });
 });
 
+describe('PATCH /api/v1/profile/buyer — the profile disappears mid-request', () => {
+  it('answers 404 rather than 500 when the row is gone at write time', async () => {
+    // The service's check passes, then the row is deleted before the write — the
+    // window a pre-check alone cannot close. The repository reports it as null
+    // (Prisma raises P2025 for the same case, mapped in prisma-repository.ts).
+    const { buildServer } = await import('../../src/server');
+    const racing = {
+      ...repo,
+      updateBuyerProfile: async () => null,
+    };
+    const racingApp = await buildServer({
+      repository: racing,
+      authOptions: { jwtSecret: JWT_SECRET },
+    });
+    await racingApp.ready();
+
+    const res = await racingApp.inject({
+      method: 'PATCH',
+      url: '/api/v1/profile/buyer',
+      headers: { authorization: `Bearer ${token}` },
+      payload: { preferredLang: 'ES' },
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+
+    await racingApp.close();
+  });
+});
+
 describe('PATCH /api/v1/profile/buyer — preferredLang routing (Issue #2)', () => {
   it('writes preferredLang to the user, never to the buyer profile', async () => {
     const res = await app.inject({
