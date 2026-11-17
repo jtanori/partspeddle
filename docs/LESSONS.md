@@ -35,9 +35,10 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 ## Unmechanized (2)
 
 - `L-0002` — handovers must carry their own state. No test can catch a wrong branch name; the
-  check is whether the block was run against the stated ref before it was sent.
-- `L-0003` — a test that cannot fail is not evidence. Mutation is a manual step until something
-  runs it for us.
+  check is whether the block was run against the stated ref before it was sent. Promotes to a
+  smoke-run script once handovers are committed rather than pasted.
+- `L-0003` — a test that cannot fail is not evidence. Mutation is a manual step until a runner
+  does it: Stryker or `cargo-mutants` over changed files.
 
 ## Index
 
@@ -85,6 +86,9 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
   it, not after the recipient reports the failure.
 - **Enforcement.** `attention:` no test can see a wrong branch name. The check is procedural:
   the block is executed against a throwaway worktree at the target tip before it is sent.
+  **Promotion path:** commit handovers as `scripts/land-*.sh` (as `land-pr21.sh` already is)
+  instead of pasting them into chat, then have preflight smoke-run each one in a worktree at
+  the ref it names. A wrong branch name or an unfetched SHA then fails a script, not a person.
 - **Recurrence.** Third occurrence. The first two were called out and then repeated, which is
   the definition of a lesson that needs a guard — but the only guard available is the
   discipline of running the block, so it stays on the attention list.
@@ -104,5 +108,8 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
   mutation has unknown value.
 - **Enforcement.** `attention:` mutation is manual. Where it has been done, the PR body records
   the mutation and its failure message, so a reviewer can repeat it.
+  **Promotion path:** a mutation runner over changed files in CI — Stryker for TypeScript,
+  `cargo-mutants` for Rust. Neither is installed yet, which is the only reason this is manual;
+  it is not a task that inherently needs a human.
 - **Recurrence.** The same finding arrived in two consecutive rounds, which is why it is written
   down rather than fixed twice.
