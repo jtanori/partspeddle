@@ -85,6 +85,27 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
   than by a check of ours. It is a guard now because "remember to look" is exactly the kind
   of rule that works only when a machine enforces it.
 
+### L-0006 — A piped command reports the last pipe's status
+
+- **When.** 2026-11-17 · PR #34 and PR #35, one command each · **recurrence: 2× in one minute**
+- **Scenario.** Both PR bodies were posted with `gh pr edit 34 --body-file ... | tail -3`. Each
+  printed a Projects deprecation notice and nothing else, and each was reported as done. Neither
+  body changed: `gh pr edit` had exited **1**. What noticed was the guard's own output line,
+  `source: PR #34 (9201 chars)` against a file of 10,765 — the published text was an old length.
+- **Mechanism.** The pipe. `cmd | tail -3` returns `tail`'s status, so a failed mutation looked like
+  a successful command, and the only text it produced was a warning about something else entirely.
+  Every script in this repository opens with `set -uo pipefail` for exactly this reason; an ad-hoc
+  command in a session inherits no such convention, which is how the rule's own author broke it.
+- **Rule.** Verify a remote mutation by reading back what was written, never by the command's
+  output. And when a one-liner is piped, the status you are shown belongs to the last stage.
+- **Enforcement.** `guard:` `scripts/pr-body-check.sh`: run as `PR_NUMBER=n` it reads the
+  **published** body, prints its real length, and fails on the warnings that body would emit — so a
+  silent no-op shows up as a stale character count plus a red. It is how this was caught, and it is
+  the only check in the repository that reads what the PR carries rather than the file on disk.
+- **Recurrence.** First occurrence, twice within one minute, on two PRs. It earns a guard rather
+  than a resolution because the read-back tool already existed and simply was not run after the
+  write.
+
 ## Index
 
 | ID     | Lesson                                                | Since      | Enforcement |
@@ -94,6 +115,7 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 | L-0003 | A test that cannot fail is not evidence               | 2026-11-17 | attention   |
 | L-0004 | A check verified on a different shell is not verified | 2026-11-17 | guard       |
 | L-0005 | A commit inherits its parent from ambient state       | 2026-11-17 | guard       |
+| L-0006 | A piped command reports the last pipe's status        | 2026-11-17 | guard       |
 
 ## Entries
 
