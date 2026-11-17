@@ -183,10 +183,12 @@ already parsed it). If you see this on an older commit, pull again.
 
 These are real and will bite when you get to them:
 
-- **Prisma has no migrations yet.** `make setup` runs `migrate dev --name init`,
-  which generates the first one from `schema.prisma` and writes it to
-  `packages/db/prisma/migrations/`. Commit that directory — it is your schema
-  history.
+- ~~**Prisma has no migrations yet.**~~ Migrations are committed. `make setup`
+  still runs `migrate dev` for new changes, but `prisma migrate deploy` against
+  `packages/db/prisma/migrations/` is now what builds a database — including the
+  throwaway one the integration tests start. If your clone has a stale
+  `.git/info/exclude` entry for that directory, remove it: it is why the
+  migrations were missing in the first place.
 - **`packages/db/prisma/seed.ts` is a stub.** It logs and does nothing. No
   fixture data is loaded, so listings/users tables start empty.
 - **`search-indexer` only serves `/health`.** There is no `/admin/schema` or
