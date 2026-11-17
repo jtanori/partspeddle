@@ -9,9 +9,9 @@ import type { InMemoryRepository } from '../../src/services/repository';
  * The routes used to reach `app.prisma` directly. Every other route in this
  * service takes its storage from the injected `AuthRepository`, which is what
  * lets the suite run without a database — but `/me` and `/buyer` were reachable
- * only through Prisma. `buildServer({ repository })` substitutes a stub Prisma
- * client whose model accessors do not exist, so these routes answered 500 and
- * the seam could not see them at all.
+ * only through Prisma. `buildServer({ repository })` supplies a database
+ * stand-in that exposes no model accessors at all, so these routes answered 500
+ * and the seam could not see them.
  *
  * Issue #2 is still covered here: `preferredLang` is a `User` column, sending
  * the validated body straight to the buyer profile makes Prisma reject the PATCH
@@ -110,6 +110,81 @@ describe('GET /api/v1/profile/me', () => {
   it('is still authenticated — no token, no profile', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/profile/me' });
     expect(res.statusCode).toBe(401);
+  });
+});
+
+describe('GET /api/v1/profile/me — a seller', () => {
+  it('returns the seller profile and no buyer profile', async () => {
+    const seller = await repo.createUser({
+      email: 'seller@example.com',
+      passwordHash: PASSWORD_HASH,
+      role: 'SELLER',
+      country: 'MX',
+      preferredLang: 'ES',
+      sellerProfile: {
+        userId: '',
+        businessName: 'Yonkes del Norte',
+        businessPhone: '+526641234567',
+        yardAddressLine1: 'Calle Primera 100',
+        yardCity: 'Tijuana',
+        yardState: 'BC',
+        yardPostalCode: '22000',
+        yardCountry: 'MX',
+        verificationStatus: 'VERIFIED',
+      },
+    });
+    const sellerToken = await makeToken(seller.id, seller.email);
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/v1/profile/me',
+      headers: { authorization: `Bearer ${sellerToken}` },
+    });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({
+      role: 'SELLER',
+      buyerProfile: null,
+      sellerProfile: { businessName: 'Yonkes del Norte', verificationStatus: 'VERIFIED' },
+    });
+  });
+});
+
+describe('PATCH /api/v1/profile/buyer — a user with no buyer profile', () => {
+  it('answers 404 and writes nothing at all', async () => {
+    const seller = await repo.createUser({
+      email: 'seller-no-profile@example.com',
+      passwordHash: PASSWORD_HASH,
+      role: 'SELLER',
+      country: 'MX',
+      preferredLang: 'EN',
+      sellerProfile: {
+        userId: '',
+        businessName: 'Sin Perfil',
+        businessPhone: '+526641234568',
+        yardAddressLine1: 'Calle Segunda 200',
+        yardCity: 'Tijuana',
+        yardState: 'BC',
+        yardPostalCode: '22000',
+        yardCountry: 'MX',
+        verificationStatus: 'PENDING',
+      },
+    });
+    const sellerToken = await makeToken(seller.id, seller.email);
+
+    const res = await app.inject({
+      method: 'PATCH',
+      url: '/api/v1/profile/buyer',
+      headers: { authorization: `Bearer ${sellerToken}` },
+      payload: { preferredLang: 'ES', firstName: 'Nadie' },
+    });
+
+    expect(res.statusCode).toBe(404);
+    expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+
+    // The write must not happen before the failure: `preferredLang` is a User
+    // column, and it used to be committed before the missing profile threw.
+    expect(repo._raw.users.get('seller-no-profile@example.com')?.preferredLang).toBe('EN');
   });
 });
 
