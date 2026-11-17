@@ -119,6 +119,15 @@ if set(unmechanized) != set(attention):
     if stale:
         problems.append("Unmechanized: lists " + ", ".join(stale) + " which has a guard")
 
+# An entry whose heading does not parse is invisible to every check below it:
+# change the em dash and the entry silently stops being validated. Count the
+# `### ` headings in the file and require every one of them to have parsed.
+heading_ids = [line for line in lines if line.startswith("### ")]
+unparsed = [line for line in heading_ids if not ENTRY.match(line)]
+if unparsed:
+    for line in unparsed:
+        problems.append(f"heading does not parse as an entry: {line[:60]}")
+
 # The index table must match the entries.
 index_ids = {m for line in lines if line.startswith("| L-") for m in re.findall(r"\| (L-\d{4}) ", line + " ")}
 if index_ids != seen:

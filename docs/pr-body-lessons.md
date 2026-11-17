@@ -44,15 +44,15 @@ There is no issue to align with, so the alignment here is against the decision t
 
 ## 🔍 Evidence Provenance
 
-| #   | Claim                                        | Label    | Evidence                                                                   |
-| --- | -------------------------------------------- | -------- | -------------------------------------------------------------------------- |
-| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `3 entries · 1 guarded · 2 attention-only`         |
-| 2   | a missing field is rejected                  | EXECUTED | mutation 2 → `FAIL L-0001: missing **Mechanism.**`, exit 1                 |
-| 3   | a guard path that does not exist is rejected | EXECUTED | mutation 1 → `FAIL L-0001: guard path does not exist`, exit 1              |
-| 4   | the Unmechanized list is compared to reality | EXECUTED | mutation 3 → `FAIL Unmechanized: missing attention-only entries L-0003`    |
-| 5   | an invented commit hash is rejected          | EXECUTED | unresolvable hash in a body → `FAIL 1 cited SHA(s) do not resolve`, exit 1 |
-| 6   | real bodies still pass                       | EXECUTED | PR #32 body → `✔ PASS ... every cited SHA resolves`                        |
-| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 3 entries · 1 guarded · 2 attention-only`              |
+| #   | Claim                                        | Label    | Evidence                                                                                                                   |
+| --- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `3 entries · 1 guarded · 2 attention-only`                                                         |
+| 2   | a missing field is rejected                  | EXECUTED | mutation 2 → `FAIL L-0001: missing **Mechanism.**`, exit 1                                                                 |
+| 3   | a guard path that does not exist is rejected | EXECUTED | mutation 1 → `FAIL L-0001: guard path does not exist`, exit 1                                                              |
+| 4   | the Unmechanized list is compared to reality | EXECUTED | mutation 3 → `FAIL Unmechanized: missing attention-only entries L-0003`                                                    |
+| 5   | an invented commit hash is rejected          | EXECUTED | unresolvable hash in a body → `FAIL 1 cited SHA(s) do not resolve`, exit 1                                                 |
+| 6   | a body citing another branch's commit passes | EXECUTED | `--single-branch` clone of `docs/lessons` (where `8ad4717` is unseeable) → `✔ PASS ... every cited SHA is on docs/lessons` |
+| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 3 entries · 1 guarded · 2 attention-only`                                                              |
 
 ## 🧪 Test Evidence
 
@@ -67,7 +67,7 @@ lessons-check: clean
 Preflight on a clean tree:
 
 ```
-  PASS    pr-body-check              0 warnings (docs/pr-body-21.md)
+  PASS    pr-body-check              0 warnings, every SHA on the ref (live PR body for docs/lessons)
   PASS    lessons-check              3 entries · 1 guarded · 2 attention-only
   9 passed, 1 failed, 0 known (#20), 1 skipped
 ```
@@ -92,14 +92,25 @@ Four mutations, each applied to the committed file or body, each observed failin
 ```
 $ BODY_FILE=docs/pr-body-23.md ./scripts/pr-body-check.sh
   source: BODY_FILE=docs/pr-body-23.md (15847 chars)
-  ✔ PASS guard emits 0 warnings; every cited SHA resolves
+  ✔ PASS guard emits 0 warnings; every cited SHA is on docs/lessons
 ```
 
 The new hash check earns its place on real data: PR #32's body cited `8ad4717`, a commit that existed only on the author's branch, and every check we had passed it for two review rounds.
 
+## 🔁 Review Rounds
+
+**Round 1** (external review, six findings, one medium):
+
+1. **Medium — the hash guard asked the wrong question.** It tested whether a commit exists in the _reader's_ object store, not whether it is on the branch under review. In a `--single-branch` clone of `docs/lessons`, this PR's own body failed with `8ad4717 does not resolve`, and `LESSONS.md` says the rule is "must resolve on the branch that document ships on". It now fails on **non-ancestry** against the reviewed ref, defaulting to the checked-out branch, and honours the "name the branch" exception on lines that say where a commit lives. Reproduced both ways: the merged guard exits 1 in that clone, this one exits 0 with a note.
+2. **The hash extraction scanned fenced blocks**, which the guard above it treats as quotations. Fences are now stripped before extraction.
+3. **`preflight.sh` checked `docs/pr-body-21.md`**, never the PR's own body, and would have reported a hash-only failure as "0 warning(s)". It now checks the live PR body when `gh` resolves one for the branch, falls back to `BODY_FILE`, and otherwise **says it cannot check** instead of passing. The failure row names both counts: `0 warning(s), 1 hash failure(s)`.
+4. **`BODY_REF` was dead code.** It is now the documented way to check another PR's body, since the ref defaults to the checked-out branch.
+5. **`lessons-check.sh` was blind to an entry whose heading it cannot parse** — changing the em dash made an entry vanish from every check. It now refuses any `### ` heading that does not parse.
+6. **Anti-scope counted three commits; there are four.**
+
 ## 🚫 Anti-Scope Compliance
 
-Six files, three commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
+Six files, four commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
 
 ## Limits
 
