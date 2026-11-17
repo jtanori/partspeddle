@@ -54,5 +54,5 @@ the numbers above are posted.
 
 <!-- verify
 branch = main
-suite = pnpm --filter @partspeddle/auth-service exec tsx scripts/measure-login-timing.ts
+suite = pnpm --filter @partspeddle/auth-service exec tsx scripts/measure-deployed-login-timing.ts --self-test
 -->
