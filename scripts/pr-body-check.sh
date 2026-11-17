@@ -89,41 +89,81 @@ fi
 OUTPUT="$(printf '%s' "$BODY" | PR_BODY="$(cat)" bash "$TMP/pr_guard.sh" 2>&1)"
 WARNINGS="$(printf '%s\n' "$OUTPUT" | grep -c '::warning::' || true)"
 
-# --- L-0001: every SHA in the body must resolve in this repository ------------
+# --- L-0001: every cited SHA must belong to the branch under review ----------
 # The guard above reads the prose; it cannot tell a real commit hash from an
 # invented one. A body citing a commit that does not exist passed every check we
-# had for two review rounds. Short all-digit tokens are skipped: they are almost
-# always fragments of the UUIDs in the examples, not commit hashes.
-REF="${BODY_REF:-HEAD}"
-MISSING_HASHES=0
+# had for two review rounds.
+#
+# Two corrections from review (PR #33, round 1):
+#   - "exists in my object store" is not "exists on this branch". A single-branch
+#     clone of the reviewed branch cannot see a commit that lives elsewhere, so
+#     the question asked here is ancestry against the reviewed ref, not presence.
+#   - A fenced block is a quotation, not a declaration - the rule the guard above
+#     already applies. Hashes inside fences are not checked.
+#
+# L-0001's own exception is honoured: a line that names where the commit lives
+# (a branch, a remote ref, a clone) may cite a commit from elsewhere.
+# BODY_REF overrides the reviewed ref (default: the checked-out branch head).
+REF="${BODY_REF:-$(git rev-parse --abbrev-ref HEAD 2>/dev/null || echo HEAD)}"
+HASH_FAILS=0
 HASH_NOTES=""
 if git rev-parse --git-dir >/dev/null 2>&1; then
-  # A token must not be part of a longer word: `arena/a25f5404-partspeddle` is a
-  # branch name, not a commit, and the boundaries on `/` and `-` exclude it.
-  TOKENS="$(printf '%s' "$BODY" | python3 -c '
-import re, sys
-text = sys.stdin.read()
-for token in sorted(set(re.findall(r"(?<![A-Za-z0-9/_-])[0-9a-f]{7,40}(?![A-Za-z0-9/_-])", text))):
-    if re.search(r"[a-f]", token):
-        print(token)
-')"
-  while IFS= read -r token; do
-    [ -n "$token" ] || continue
-    if ! git cat-file -e "${token}^{commit}" 2>/dev/null; then
-      MISSING_HASHES=$((MISSING_HASHES + 1))
-      HASH_NOTES="${HASH_NOTES}      ${token} does not resolve to a commit here"$'\n'
-    elif [ -n "${BODY_REF:-}" ] && ! git merge-base --is-ancestor "$token" "$REF" 2>/dev/null; then
-      # Only reported when a ref was named explicitly; otherwise "not reachable
-      # from HEAD" is noise, since a body may legitimately cite another branch.
-      HASH_NOTES="${HASH_NOTES}      note: ${token} exists but is not reachable from ${REF}"$'\n'
-    fi
-  done <<< "$TOKENS"
+  printf '%s' "$BODY" > "$TMP/body.md"
+  HASH_OUT="$(python3 - "$TMP/body.md" "$REF" <<'HASHPY'
+import re
+import subprocess
+import sys
+
+body = open(sys.argv[1], encoding="utf-8").read()
+ref = sys.argv[2]
+
+kept, fenced = [], False
+for line in body.splitlines():
+    if line.lstrip().startswith("```"):
+        fenced = not fenced
+        continue
+    if not fenced:
+        kept.append(line)
+
+TOKEN = re.compile(r"(?<![A-Za-z0-9/_-])[0-9a-f]{7,40}(?![A-Za-z0-9/_-])")
+NAMES_REF = re.compile(r"\b(branch|clones?|refs?)\b|\b(origin|arena|fix|docs|feat|chore)/", re.I)
+
+
+def commit_exists(sha):
+    return subprocess.run(["git", "cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode == 0
+
+
+def is_ancestor(sha):
+    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, ref], capture_output=True).returncode == 0
+
+
+failures = 0
+for line in kept:
+    for token in TOKEN.findall(line):
+        if not re.search(r"[a-f]", token):
+            continue
+        if is_ancestor(token):
+            continue
+        if NAMES_REF.search(line):
+            print("note: " + token + " is cited as living elsewhere, which that line says")
+            continue
+        failures += 1
+        if commit_exists(token):
+            print("FAIL " + token + " exists but is not on " + ref + " - name the branch that carries it")
+        else:
+            print("FAIL " + token + " is not a commit on " + ref)
+print("SUMMARY " + str(failures))
+HASHPY
+)"
+  HASH_NOTES="$(printf '%s\n' "$HASH_OUT" | grep -v '^SUMMARY ' | sed '/^$/d')"
+  HASH_FAILS="$(printf '%s\n' "$HASH_OUT" | sed -n 's/^SUMMARY //p')"
+  : "${HASH_FAILS:=0}"
 fi
 
-printf '  source: %s (%s chars)\n' "$SOURCE" "${#BODY}"
-if [ "${WARNINGS:-0}" -eq 0 ] && [ "$MISSING_HASHES" -eq 0 ]; then
-  printf '  \033[32m✔ PASS\033[0m guard emits 0 warnings; every cited SHA resolves\n'
-  [ -z "$HASH_NOTES" ] || printf '%s' "$HASH_NOTES"
+printf '  source: %s (%s chars, ref %s)\n' "$SOURCE" "${#BODY}" "$REF"
+if [ "${WARNINGS:-0}" -eq 0 ] && [ "${HASH_FAILS:-0}" -eq 0 ]; then
+  printf '  \033[32m✔ PASS\033[0m guard emits 0 warnings; every cited SHA is on %s\n' "$REF"
+  [ -z "$HASH_NOTES" ] || printf '%s\n' "$HASH_NOTES" | sed 's/^/      /'
   exit 0
 fi
 
@@ -131,8 +171,8 @@ if [ "${WARNINGS:-0}" -gt 0 ]; then
   printf '  \033[31m✘ FAIL\033[0m guard emits %s warning(s):\n' "$WARNINGS"
   printf '%s\n' "$OUTPUT" | grep '::warning::' | sed 's/^/      /'
 fi
-if [ "$MISSING_HASHES" -gt 0 ]; then
-  printf '  \033[31m✘ FAIL\033[0m %s cited SHA(s) do not resolve in this repository:\n' "$MISSING_HASHES"
+if [ "${HASH_FAILS:-0}" -gt 0 ]; then
+  printf '  \033[31m✘ FAIL\033[0m %s cited SHA(s) are not on %s:\n' "$HASH_FAILS" "$REF"
+  printf '%s\n' "$HASH_NOTES" | grep '^FAIL ' | sed 's/^FAIL /      /'
 fi
-[ -z "$HASH_NOTES" ] || printf '%s' "$HASH_NOTES"
 exit 1

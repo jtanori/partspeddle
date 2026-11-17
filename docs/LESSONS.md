@@ -63,9 +63,12 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
   could leave the published text wrong and still pass every check we had.
 - **Rule.** A SHA in a document must resolve on the branch that document ships on. If a hash
   exists only elsewhere, say which branch it is on in the same sentence.
-- **Enforcement.** `guard:` `scripts/pr-body-check.sh` extracts every hex token from the body
-  and fails when one does not resolve to a commit; it also reports, without failing, hashes
-  that exist but are not reachable from the reviewed head.
+- **Enforcement.** `guard:` `scripts/pr-body-check.sh` extracts hex tokens outside fenced
+  blocks and fails when one is not an **ancestor of the reviewed ref** — the question the rule
+  asks. Asking only whether the object is present was a weaker check that passed here and
+  failed in a single-branch clone of the same branch; a line that names where the commit lives
+  (a branch, a remote ref, a clone) is the documented exception. The ref defaults to the
+  checked-out branch and is set with `BODY_REF` for another PR's body.
 - **Recurrence.** Third occurrence, and the first two fixes were attention-only — a sentence
   added to a shared rule nobody could check. This one became a guard, which is the only reason
   it should stay fixed.
