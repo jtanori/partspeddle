@@ -189,14 +189,22 @@ describe('PATCH /api/v1/profile/buyer — a user with no buyer profile', () => {
 });
 
 describe('PATCH /api/v1/profile/buyer — the profile disappears mid-request', () => {
-  it('answers 404 rather than 500 when the row is gone at write time', async () => {
-    // The service's check passes, then the row is deleted before the write — the
-    // window a pre-check alone cannot close. The repository reports it as null
-    // (Prisma raises P2025 for the same case, mapped in prisma-repository.ts).
+  it('answers 404 and leaves the user row untouched', async () => {
+    // The pre-check passes, then the row is deleted before the write — the window
+    // a pre-check alone cannot close. The wrapper performs the write it is asked
+    // for and finds the row gone, so the real implementation runs rather than
+    // being stubbed away: a write that committed the language first would show
+    // up here as `ES` on a 404 response.
     const { buildServer } = await import('../../src/server');
     const racing = {
       ...repo,
-      updateBuyerProfile: async () => null,
+      updateBuyerProfile: async (
+        id: string,
+        input: Parameters<typeof repo.updateBuyerProfile>[1],
+      ) => {
+        repo._raw.buyerProfiles.delete(id);
+        return repo.updateBuyerProfile(id, input);
+      },
     };
     const racingApp = await buildServer({
       repository: racing,
@@ -213,6 +221,9 @@ describe('PATCH /api/v1/profile/buyer — the profile disappears mid-request', (
 
     expect(res.statusCode).toBe(404);
     expect(res.json()).toMatchObject({ code: 'NOT_FOUND' });
+    // The user row is still there; only the profile is gone. Nothing may commit.
+    // `_raw.users` is keyed by email, not id.
+    expect(repo._raw.users.get('buyer@example.com')?.preferredLang).toBe('EN');
 
     await racingApp.close();
   });
