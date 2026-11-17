@@ -16,7 +16,14 @@
  * Run with `RUN_INTEGRATION=1 pnpm --filter @partspeddle/auth-service test`.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
-import { RUN_INTEGRATION, startHarness, stopHarness, truncateAll, type Harness } from './harness';
+import {
+  RUN_INTEGRATION,
+  HOOK_TIMEOUT_MS,
+  startHarness,
+  stopHarness,
+  truncateAll,
+  type Harness,
+} from './harness';
 import type { FastifyInstance } from 'fastify';
 
 const PASSWORD = 'SecurePass123!';
@@ -81,7 +88,7 @@ describe.skipIf(!RUN_INTEGRATION)('PATCH /api/v1/profile/buyer', () => {
   beforeAll(async () => {
     harness = await startHarness();
     app = harness.app;
-  }, 120_000);
+  }, HOOK_TIMEOUT_MS);
 
   afterAll(async () => {
     if (harness) await stopHarness(harness);
