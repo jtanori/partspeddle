@@ -7,21 +7,21 @@ Closes #23 — `profile.ts` read `app.prisma` instead of the injected repository
 | #23 requirement                                                                   | How this PR meets it                                                                                                                                         |
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `app.prisma` gone from `profile.ts`                                               | The route constructs `AuthService(app.repository, …)`, exactly as `auth.ts` does; the only `prisma` left in the file is the word in a comment explaining why |
-| Negative control committed and failing first                                      | `8ad4717` is the rewritten test alone: 4 failed \| 2 passed, every failure `expected 500 to be 200`                                                          |
+| Negative control committed and failing first                                      | `f9d22a4` is the rewritten test alone: 4 failed \| 2 passed, every failure `expected 500 to be 200`                                                          |
 | `buildServer()` with no args still builds `PrismaClient` + `PrismaAuthRepository` | `server.ts` untouched (`git diff` empty); lines 30–33 still do both                                                                                          |
 | No status, body or authz change                                                   | 200/404/401 unchanged; the response still spreads the user row and deletes `passwordHash`; the buyer profile row is still what the PATCH returns             |
 | `preflight.sh` no new FAIL                                                        | 8 passed / 0 failed; the one FAIL row is `verify-issue 18 — not verified on the intended branch`, explained under Limits                                     |
 
 ## 🧾 Evidence Provenance
 
-| #   | Claim                                              | Label    | Evidence                                                                                                                                                                                                             |
-| --- | -------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | the routes were unreachable through the seam       | EXECUTED | before the fix: `4 failed \| 2 passed (6)`, each `expected 500 to be 200`                                                                                                                                            |
-| 2   | they work through the seam now                     | EXECUTED | after: `6 passed (6)`                                                                                                                                                                                                |
-| 3   | the rest of the service still passes               | EXECUTED | `46 passed \| 5 skipped (51)`; the 5 skips are the DB-backed integration tests                                                                                                                                       |
-| 4   | the in-memory double and Prisma agree on the shape | EXECUTED | `findProfile` returns `{user, buyerProfile, sellerProfile}`; the route sends `{…user, buyerProfile, sellerProfile}`                                                                                                  |
-| 5   | the whole gate battery is clean                    | EXECUTED | `preflight.sh` → 8 passed / 0 failed / 2 skipped                                                                                                                                                                     |
-| 6   | the new code adds no type errors                   | EXECUTED | `tsc --noEmit`: 4 errors with this PR, **the same 4 with its files reverted**, all `@prisma/client has no exported member 'PrismaClient'` (the client cannot be generated here: `binaries.prisma.sh` is unreachable) |
+| #   | Claim                                              | Label    | Evidence                                                                                                                                                                                                                                                                                          |
+| --- | -------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | the routes were unreachable through the seam       | EXECUTED | before the fix: `4 failed \| 2 passed (6)`, each `expected 500 to be 200`                                                                                                                                                                                                                         |
+| 2   | they work through the seam now                     | EXECUTED | after: `8 passed (8)`                                                                                                                                                                                                                                                                             |
+| 3   | the rest of the service still passes               | EXECUTED | `48 passed \| 5 skipped (53)`; the 5 skips are the DB-backed integration tests                                                                                                                                                                                                                    |
+| 4   | the in-memory double and Prisma agree on the shape | DERIVED  | read from both bindings: `findProfile` returns `{user, buyerProfile, sellerProfile}`, and the route sends `{…user, buyerProfile, sellerProfile}`. Not executed against a database                                                                                                                 |
+| 5   | the whole gate battery is clean                    | EXECUTED | `preflight.sh` → 8 passed / 0 failed / 2 skipped                                                                                                                                                                                                                                                  |
+| 6   | the tsc error count is unchanged by this PR        | EXECUTED | `tsc --noEmit`: 4 errors with this PR, **the same 4 with its files reverted**, all `@prisma/client has no exported member 'PrismaClient'`. Weak evidence by nature: once the client fails to resolve, tsc stops before checking the new declarations, so this bounds new type errors only loosely |
 
 revert -> the routes answer 500 again through the seam, and `profile-routing` fails 4 of 6
 
@@ -31,7 +31,7 @@ revert -> the routes answer 500 again through the seam, and `profile-routing` fa
 - [x] The query moved behind `AuthRepository` (`findProfile`, `updateBuyerProfile`)
 - [x] The password-hash rule moved into `AuthService.getProfile`, beside the other security rules
 - [x] The `preferredLang`-belongs-to-`User` split moved into the repository
-- [x] Negative control committed first and failing (`8ad4717`)
+- [x] Negative control committed first and failing (`f9d22a4`)
 - [x] `buildServer()` with no arguments unchanged
 - [x] No status, body or authz change
 - [x] `preflight.sh` no new FAIL
@@ -105,6 +105,14 @@ Five files across two commits: `tests/unit/profile-routing.test.ts` (rewritten),
 `revert -> the routes answer 500 again through the seam, and profile-routing fails 4 of 6` — reproduced above, so the rollback is a real state, not a claim.
 
 ## 🔁 Review Rounds
+
+**Round 2** (external review, five findings, two of them medium):
+
+1. **`sellerProfile` was untested, and the suite could not fail without it.** `grep seller profile-routing.test.ts` was empty. Mutation: make the in-memory `findProfile` return `sellerProfile: null` → 6/6 stayed green. Fixed with a seller `GET /me` case; the same mutation now fails it (`expected { …(15) } to match object { role: 'SELLER', …(2) }`).
+2. **`PATCH /buyer` 500'd for a user with no buyer profile, after writing `preferredLang`.** Reproduced through the seam before fixing: `expected 500 to be 404`, and with the assertions reordered, `expected 'ES' to be 'EN'` — the language was committed before the missing profile threw. The service now resolves the profile first and answers `404 NOT_FOUND` (`Buyer profile not found`), writing nothing. Mutation: delete the pre-check → the new test fails with `expected 500 to be 404`.
+3. **Provenance labels were too generous.** Row 4 was `EXECUTED` but only reads both bindings, and row 6's "adds no type errors" leaned on a tsc run that stops early. Row 4 is now `DERIVED`; row 6 claims only what was measured, with the caveat stated.
+4. **`8ad4717` did not exist on this branch.** That was the control commit on the author's branch; the PR's control is `f9d22a4`. Both citations corrected.
+5. **"stub Prisma client"** reworded in the test's doc comment to describe what it is — a stand-in with no model accessors.
 
 **Round 1** (self-review): the first cut of `routes/profile.ts` typed its error helper as `Parameters<Parameters<typeof app.get>[2]>[1]`, which typechecks by accident and breaks the moment the route shape changes. Replaced with `FastifyReply`. The first cut of the service methods was also inserted at the last `}` in `auth-service.ts`, which is a module-level helper's brace, not the class's — `tsc` caught it with 7 syntax errors.
 
