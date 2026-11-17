@@ -211,18 +211,45 @@ export class PrismaAuthRepository implements AuthRepository {
   ): Promise<BuyerProfileRecord | null> {
     // `preferredLang` is a `User` column: passing it to `buyerProfile.update`
     // makes Prisma reject the whole update with "Unknown argument".
-    if (input.preferredLang !== undefined) {
-      await this.prisma.user.update({
-        where: { id },
-        data: { preferredLang: input.preferredLang },
-      });
-    }
+    //
+    // Both writes share one transaction. Sequentially, a user row that outlives
+    // a deleted profile row committed the language and then failed on the
+    // profile — the half-write in review round 3. P2025 from either statement
+    // means a row is gone, which the caller answers as 404, and nothing is kept.
+    // `$transaction`'s callback parameter is typed by the generated client,
+    // which cannot be produced without `binaries.prisma.sh`. Naming the shape
+    // the two statements use keeps this checked here instead of silently `any`.
+    type BuyerProfileTransaction = {
+      user: {
+        update(args: {
+          where: { id: string };
+          data: { preferredLang: NonNullable<BuyerProfileUpdate['preferredLang']> };
+        }): Promise<unknown>;
+      };
+      buyerProfile: {
+        update(args: {
+          where: { userId: string };
+          data: BuyerProfileUpdate['profile'];
+        }): Promise<unknown>;
+      };
+    };
+    const inTransaction = this.prisma.$transaction as unknown as <T>(
+      fn: (tx: BuyerProfileTransaction) => Promise<T>,
+    ) => Promise<T>;
 
     try {
-      return (await this.prisma.buyerProfile.update({
-        where: { userId: id },
-        data: input.profile,
-      })) as unknown as BuyerProfileRecord;
+      return (await inTransaction(async (tx) => {
+        if (input.preferredLang !== undefined) {
+          await tx.user.update({
+            where: { id },
+            data: { preferredLang: input.preferredLang },
+          });
+        }
+        return (await tx.buyerProfile.update({
+          where: { userId: id },
+          data: input.profile,
+        })) as unknown as BuyerProfileRecord;
+      })) as BuyerProfileRecord;
     } catch (error) {
       // P2025: "An operation failed because it depends on one or more records
       // that were not found." The row was deleted after the service checked for

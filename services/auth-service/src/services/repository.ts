@@ -94,10 +94,10 @@ export interface AuditLogRecord {
 /**
  * A user with both profile rows attached (Issue #23).
  *
- * The routes used to ask Prisma for this shape and forward the row. The index
- * signatures keep whatever else the schema exposes flowing through untouched,
- * so the response body stays what the database says rather than what this
- * interface happens to list.
+ * The routes used to ask Prisma for this shape and forward the row. Nothing is
+ * dropped on the way: `AuthService.getProfile` spreads `profile.user`, so every
+ * column the query returned still reaches the response body, including ones this
+ * interface does not name.
  */
 export interface ProfileRecord {
   user: UserRecord;
@@ -334,15 +334,13 @@ export function createInMemoryRepository(): InMemoryRepository {
     },
 
     async updateBuyerProfile(id, input) {
-      if (input.preferredLang !== undefined) {
-        const user = [...users.values()].find((u) => u.id === id);
-        if (!user) throw new Error(`User ${id} not found`);
-        user.preferredLang = input.preferredLang;
-      }
+      const user = [...users.values()].find((u) => u.id === id);
       const profile = buyerProfiles.get(id);
-      // Null rather than a throw: the row can disappear between the service's
-      // check and this write, and the caller answers 404 for that (#23 round 3).
-      if (!profile) return null;
+      // Both rows are resolved before either is written: the Prisma binding does
+      // the two updates in one transaction, and a double that committed the
+      // language first would hide exactly that half-write (#23 review round 4).
+      if (!user || !profile) return null;
+      if (input.preferredLang !== undefined) user.preferredLang = input.preferredLang;
       Object.assign(profile, input.profile);
       return profile;
     },
