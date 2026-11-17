@@ -233,12 +233,15 @@ export class PrismaAuthRepository implements AuthRepository {
         }): Promise<unknown>;
       };
     };
-    const inTransaction = this.prisma.$transaction as unknown as <T>(
-      fn: (tx: BuyerProfileTransaction) => Promise<T>,
-    ) => Promise<T>;
-
+    // Called as a method on the client, never through a local alias:
+    // `$transaction` reads `this._engineConfig`, so extracting it first detaches
+    // it and every call throws `Cannot read properties of undefined`. Only the
+    // callback parameter is cast — the generated client type is not available
+    // without `prisma generate`, which is why this shape was hand-written in the
+    // first place, and the cast is what let the detached call look correct.
     try {
-      return (await inTransaction(async (tx) => {
+      return (await this.prisma.$transaction(async (transaction) => {
+        const tx = transaction as unknown as BuyerProfileTransaction;
         if (input.preferredLang !== undefined) {
           await tx.user.update({
             where: { id },
