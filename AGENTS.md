@@ -153,6 +153,17 @@ condition, restore the old branch — and paste both outputs.
 A test that stubs the method under test cannot fail. `L-0003` records two review
 rounds lost to exactly that.
 
+## 13. A commit's parent is state, not a given
+
+`HEAD` is whatever the last reset left behind, and `git commit` inherits it without
+saying so. After any environment reset, run `git log --oneline -1` and compare it
+with the remote tip before committing. If the tree is current and `HEAD` is not,
+reset to the remote and re-apply the files instead of committing what is on disk.
+
+`L-0005`, guarded by `.githooks/pre-commit`: a commit whose tree drops files the
+upstream still has is refused, unless the deletion is the commit's own and visible
+against `HEAD`. `ALLOW_DELETE=1` for the deliberate ones.
+
 ## Lessons
 
 `docs/LESSONS.md` records the mistakes that produced these rules, the mechanism
@@ -165,6 +176,7 @@ the PR that fixes it and wire the rule to it.
 | `L-0001` | rule 11 — a citation must resolve on the branch that ships the document |
 | `L-0002` | rule 10 — a handover must carry its own state                           |
 | `L-0003` | rule 12 — a test that cannot fail is not a negative control             |
+| `L-0005` | rule 13 — a commit's parent is state, not a given                       |
 
 `scripts/lessons-check.sh` fails when an entry is missing a field, names a guard
 that does not exist, or is absent from the Unmechanized list it belongs to.
