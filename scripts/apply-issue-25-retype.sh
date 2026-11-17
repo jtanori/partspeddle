@@ -18,7 +18,13 @@ REPO="${REPO:-jtanori/partspeddle}"
 ISSUE="${ISSUE:-25}"
 DRY_RUN="${DRY_RUN:-0}"
 
-comment=$(cat <<'COMMENT_EOF'
+comment_file="$(mktemp)"
+body_file="$(mktemp)"
+trap 'rm -f "$comment_file" "$body_file"' EXIT
+
+# The heredocs write to files and the variables are read back. `var=$(cat <<EOF ...)`
+# parses in bash 5 and not in 3.2 (macOS /bin/bash), which is where this runs.
+cat > "$comment_file" <<'COMMENT_EOF'
 Re-typing this: two claims in the body are not true of the current tree, and what remains is a decision rather than a defect.
 
 1. **There is no `INSERT INTO listings` anywhere.** `grep -rn "INTO listings" --include=*.rs --include=*.ts --include=*.sql .` returns nothing. The four raw inserts in the engine are `oem_parts` (`import_inventory.rs:246`), **`"Listing"`** (`import_inventory.rs:268`), `part_categories` (`importers/categories.rs:162`) and `vehicles` (`importers/nhtsa.rs:199`).
@@ -30,9 +36,10 @@ Nothing fails today. What is left is a convention split — six engine tables ar
 
 Body rewritten around three options with a recommendation. I also dropped `P1-high` to `P2-medium` and `type:bug` to `question` — nothing is broken — which is easy to disagree with.
 COMMENT_EOF
-)
 
-body=$(cat <<'BODY_EOF'
+comment="$(cat "$comment_file")"
+
+cat > "$body_file" <<'BODY_EOF'
 ## Summary
 
 Six tables are owned by `engines/fitment-engine` and queried with raw, unquoted SQL, so `schema.prisma` maps each of them to a lowercase name (`vehicles`, `part_categories`, `oem_parts`, `fitment`, `interchange`, `vin_cache`). `Listing` is not mapped: Prisma created `"Listing"`, and the one engine query that reaches it must quote the table and every camelCase column.
@@ -78,7 +85,8 @@ branch = main
 suite = node scripts/check-fitment-parity.mjs
 -->
 BODY_EOF
-)
+
+body="$(cat "$body_file")"
 
 title='[DECISION] Fitment tables are mapped snake_case; Listing is the exception'
 
