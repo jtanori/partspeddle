@@ -104,6 +104,32 @@ Under the mutation the 404 path still looks correct and only the language assert
 | 6   | CI agrees with any of this                        | NOT RUN    | the workflow executes zero steps (billing); no CI evidence exists for this PR  |
 | 7   | the suite runs on a clean clone                   | NOT RUN    | only run on the machine that developed it; no second environment has tried yet |
 
+## 📐 Independent Plan vs Issue Plan — Alignment Check
+
+No issue is closed by this PR, so there is no issue plan to diverge from. The two decisions
+taken before building, and whether the work matches them:
+
+| Decision                                                                  | Taken | Shipped                                 |
+| ------------------------------------------------------------------------- | ----- | --------------------------------------- |
+| Extend the existing Testcontainers suite instead of writing a bash script | yes   | yes — `harness.ts` plus one test file   |
+| Commit `prisma/migrations/` rather than `db push` in the harness          | yes   | yes — baseline plus `add_login_attempt` |
+| Local only: no preflight row, no CI job                                   | yes   | yes — nothing in `.github/` changed     |
+| Buyer and seller 404 paths in the first version                           | yes   | yes — both in the five cases            |
+
+The one thing the plan did not anticipate is the bug. It was found by running the suite, which
+is the reason the plan existed.
+
+## ✅ Definition of Done — Checklist
+
+- [x] `PATCH /buyer` works against a real database, proven by a passing integration suite
+- [x] The regression test fails when the method is detached (second case asserts the throw)
+- [x] The transaction claim is falsifiable (M1 turns exactly one assertion red)
+- [x] Migrations committed and deployable from empty, verified against Postgres 16
+- [x] The drift that hid `LoginAttempt` documented and repaired
+- [ ] CI green — cannot be claimed: the workflow executes zero steps
+- [ ] Run on a second machine or a clean clone — not done
+- [ ] Mutation runner automated — still manual, as `L-0003` records
+
 ## 🚫 Anti-Scope Compliance
 
 No product change beyond the eight-line binding fix. No new dependency, no lockfile change, no `.github/` change, no new route, no schema change beyond making the committed schema reachable. `scripts/mutations/` is two files: one patch and one README saying how to run it.
