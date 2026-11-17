@@ -177,7 +177,10 @@ SH_COUNT="$(git ls-files '*.sh' | wc -l | tr -d ' ')"
 for f in $(git ls-files '*.sh'); do
   # Anchored on the call form — the construct name followed by whitespace — so
   # that prose about a construct, and this pattern itself, do not count as one.
-  hit="$(grep -nE 'mapfile[[:space:]]|readarray[[:space:]]|declare[[:space:]]+-A|local[[:space:]]+-n|\[\[[[:space:]]+-v[[:space:]]|\$\{[A-Za-z_]+,,|\$\{[A-Za-z_]+\^\^' "$f" 2>/dev/null \
+  # The last alternative is a class the bash-4 scan missed: a heredoc opened
+  # inside a command substitution parses in bash 5 and not in 3.2 (macOS
+  # /bin/bash), which is how PR #33 shipped a script that would not start there.
+  hit="$(grep -nE 'mapfile[[:space:]]|readarray[[:space:]]|declare[[:space:]]+-A|local[[:space:]]+-n|\[\[[[:space:]]+-v[[:space:]]|\$\{[A-Za-z_]+,,|\$\{[A-Za-z_]+\^\^|\$\([^)]*<<' "$f" 2>/dev/null \
     | grep -vE '^[0-9]+: *#')"
   [ -n "$hit" ] && BASH4_HITS="${BASH4_HITS}${f}:${hit} " 
 done

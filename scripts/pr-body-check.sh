@@ -109,7 +109,9 @@ HASH_FAILS=0
 HASH_NOTES=""
 if git rev-parse --git-dir >/dev/null 2>&1; then
   printf '%s' "$BODY" > "$TMP/body.md"
-  HASH_OUT="$(python3 - "$TMP/body.md" "$REF" <<'HASHPY'
+  # The heredoc is deliberately at command level: bash 3.2 (macOS /bin/bash)
+  # cannot parse a heredoc inside `$( ... )`, and this repo must run there.
+  python3 - "$TMP/body.md" "$REF" > "$TMP/hash.out" <<'HASHPY'
 import re
 import subprocess
 import sys
@@ -181,9 +183,10 @@ for line in kept:
             print("FAIL " + token + " is not on " + ref + " - name the ref that carries it")
 print("SUMMARY " + str(failures))
 HASHPY
-)"
-  HASH_NOTES="$(printf '%s\n' "$HASH_OUT" | grep -v '^SUMMARY ' | sed '/^$/d')"
-  HASH_FAILS="$(printf '%s\n' "$HASH_OUT" | sed -n 's/^SUMMARY //p')"
+  HASH_OUT="$(cat "$TMP/hash.out")"
+
+  HASH_NOTES="$(grep -v '^SUMMARY ' "$TMP/hash.out" | sed '/^$/d')"
+  HASH_FAILS="$(sed -n 's/^SUMMARY //p' "$TMP/hash.out")"
   : "${HASH_FAILS:=0}"
 fi
 
