@@ -109,6 +109,19 @@ for line in lines:
     if in_section:
         unmechanized.extend(re.findall(r"`(L-\d{4})`", line))
 
+# The heading's own tally must match the list beneath it: `(5)` over two entries
+# reads as five and is checked by nobody.
+TALLY = None
+for line in lines:
+    m = re.match(r"^## Unmechanized \((\d+)\)", line)
+    if m:
+        TALLY = int(m.group(1))
+        break
+if TALLY is None:
+    problems.append("Unmechanized: heading is missing its `(n)` tally")
+elif TALLY != len(unmechanized):
+    problems.append(f"Unmechanized: heading says ({TALLY}) but the list has {len(unmechanized)}")
+
 if len(unmechanized) != len(set(unmechanized)):
     problems.append("Unmechanized: duplicate id")
 if set(unmechanized) != set(attention):
