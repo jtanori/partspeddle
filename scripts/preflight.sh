@@ -119,28 +119,56 @@ if [ "$RC" -eq 0 ]; then row PASS "verify-issue-selftest" "${VJ_TALLY:-exit 0}"
 else row FAIL "verify-issue-selftest" "${VJ_TALLY:-exit $RC — $(first_err "$OUT")}"; fi
 fi
 
-# 5 — the PR body, replayed against the guard it is judged by.
+# 5 — the body that is actually under review, replayed against the guard it is
+#     judged by. This used to check docs/pr-body-21.md unconditionally, which
+#     meant a PR's own body was never checked by the gate battery (review, PR #33).
+#     The body is the live PR for this branch when gh can resolve one; otherwise
+#     BODY_FILE, and otherwise the row says it cannot check rather than passing.
 if [ -x scripts/pr-body-check.sh ]; then
-  if [ -f docs/pr-body-21.md ]; then
-    BODY_FILE=docs/pr-body-21.md capture ./scripts/pr-body-check.sh
-    LABEL="docs/pr-body-21.md"
+  BODY_TMP="$(mktemp)"; trap 'rm -f "$BODY_TMP"' EXIT
+  LABEL=""
+  if [ -n "${BODY_FILE:-}" ] && [ -f "${BODY_FILE}" ]; then
+    BODY_FILE="$BODY_FILE" capture ./scripts/pr-body-check.sh
+    LABEL="${BODY_FILE} (BODY_FILE)"
+  elif command -v gh >/dev/null 2>&1 && gh pr view --json body -q .body > "$BODY_TMP" 2>/dev/null && [ -s "$BODY_TMP" ]; then
+    BODY_FILE="$BODY_TMP" capture ./scripts/pr-body-check.sh
+    LABEL="live PR body for $(git rev-parse --abbrev-ref HEAD 2>/dev/null)"
   else
-    capture ./scripts/pr-body-check.sh
-    LABEL="live PR body"
+    RC=2
   fi
-  if [ "$RC" -eq 0 ]; then
-    row PASS "pr-body-check" "0 warnings ($LABEL)"
+
+  if [ -z "$LABEL" ]; then
+    row SKIP "pr-body-check" "no PR resolves for this branch and no BODY_FILE"
+  elif [ "$RC" -eq 0 ]; then
+    row PASS "pr-body-check" "0 warnings, every SHA on the ref ($LABEL)"
   elif [ "$RC" -eq 2 ]; then
-    row SKIP "pr-body-check" "cannot read a body (no gh, no file)"
+    row SKIP "pr-body-check" "cannot read a body ($LABEL)"
   else
     WARNS="$(printf '%s\n' "$OUT" | grep -c '::warning::')"
-    row FAIL "pr-body-check" "$WARNS warning(s) in $LABEL"
+    HASHES="$(printf '%s\n' "$OUT" | sed -n 's/.*\([0-9][0-9]*\) cited SHA(s).*/\1/p' | head -1)"
+    row FAIL "pr-body-check" "${WARNS} warning(s), ${HASHES:-0} hash failure(s) in $LABEL"
   fi
 else
   row SKIP "pr-body-check" "script not present on this branch"
 fi
 
-# 6 — bash 3.2 portability. Two rows, because they answer different questions:
+# 6 — the lessons file enforces its own format (docs/LESSONS.md, L-0001..): every
+#     entry has its fields, every quoted guard path exists, and the Unmechanized
+#     list matches the entries that really have no guard. The count of
+#     attention-only lessons is printed so the debt is visible, not forgotten.
+if [ -x scripts/lessons-check.sh ]; then
+  capture ./scripts/lessons-check.sh
+  LESSONS_TALLY="$(printf '%s\n' "$OUT" | grep -E '^  [0-9]+ entries' | sed 's/^ *//')"
+  if [ "$RC" -eq 0 ]; then
+    row PASS "lessons-check" "${LESSONS_TALLY:-clean}"
+  else
+    row FAIL "lessons-check" "$(first_err "$OUT")"
+  fi
+else
+  row SKIP "lessons-check" "script not present on this branch"
+fi
+
+# 7 — bash 3.2 portability. Two rows, because they answer different questions:
 #     the scan asks whether a bash-4 construct is used at all; the parse row
 #     asks whether this machine's /bin/bash accepts the scripts, and can only
 #     answer on a machine whose /bin/bash is 3.2.
@@ -149,7 +177,10 @@ SH_COUNT="$(git ls-files '*.sh' | wc -l | tr -d ' ')"
 for f in $(git ls-files '*.sh'); do
   # Anchored on the call form — the construct name followed by whitespace — so
   # that prose about a construct, and this pattern itself, do not count as one.
-  hit="$(grep -nE 'mapfile[[:space:]]|readarray[[:space:]]|declare[[:space:]]+-A|local[[:space:]]+-n|\[\[[[:space:]]+-v[[:space:]]|\$\{[A-Za-z_]+,,|\$\{[A-Za-z_]+\^\^' "$f" 2>/dev/null \
+  # The last alternative is a class the bash-4 scan missed: a heredoc opened
+  # inside a command substitution parses in bash 5 and not in 3.2 (macOS
+  # /bin/bash), which is how PR #33 shipped a script that would not start there.
+  hit="$(grep -nE 'mapfile[[:space:]]|readarray[[:space:]]|declare[[:space:]]+-A|local[[:space:]]+-n|\[\[[[:space:]]+-v[[:space:]]|\$\{[A-Za-z_]+,,|\$\{[A-Za-z_]+\^\^|\$\([^)]*<<' "$f" 2>/dev/null \
     | grep -vE '^[0-9]+: *#')"
   [ -n "$hit" ] && BASH4_HITS="${BASH4_HITS}${f}:${hit} " 
 done

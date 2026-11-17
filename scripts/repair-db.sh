@@ -51,14 +51,18 @@ done
 URL="$(grep -E '^DATABASE_URL=' .env | head -1 | sed 's/^DATABASE_URL=//; s/^"//; s/"$//')"
 [ -n "$URL" ] || { echo "repair-db: DATABASE_URL not set in .env" >&2; exit 2; }
 
-parsed="$(python3 - "$URL" <<'PY'
+# The heredoc stays at command level: a heredoc inside `$( ... )` parses in bash 5
+# and not in 3.2 (macOS /bin/bash). Caught by the bash-3.2 preflight scan.
+parsed_file="$(mktemp)"
+trap 'rm -f "$parsed_file"' EXIT
+python3 - "$URL" > "$parsed_file" <<'PY'
 import sys
 from urllib.parse import urlparse
 u = urlparse(sys.argv[1])
 print(u.username or "", u.password or "", u.hostname or "", u.port or 5432,
       (u.path or "/").lstrip("/"))
 PY
-)"
+parsed="$(cat "$parsed_file")"
 DB_USER="$(printf '%s' "$parsed" | cut -d' ' -f1)"
 DB_HOST="$(printf '%s' "$parsed" | cut -d' ' -f3)"
 DB_PORT="$(printf '%s' "$parsed" | cut -d' ' -f4)"
