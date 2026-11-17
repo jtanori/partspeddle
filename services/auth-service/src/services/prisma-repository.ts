@@ -7,7 +7,11 @@
 import type { PrismaClient } from '@prisma/client';
 import type {
   AuthRepository,
+  BuyerProfileRecord,
+  BuyerProfileUpdate,
   NewUser,
+  ProfileRecord,
+  SellerProfileRecord,
   SessionRecord,
   UserRecord,
   VerificationTokenRecord,
@@ -185,5 +189,73 @@ export class PrismaAuthRepository implements AuthRepository {
         userAgent: entry.userAgent ?? null,
       },
     });
+  }
+
+  async findProfile(id: string): Promise<ProfileRecord | null> {
+    const row = await this.prisma.user.findUnique({
+      where: { id },
+      include: { buyerProfile: true, sellerProfile: true },
+    });
+    if (!row) return null;
+
+    const { buyerProfile, sellerProfile, ...user } = row as unknown as UserRecord & {
+      buyerProfile: BuyerProfileRecord | null;
+      sellerProfile: SellerProfileRecord | null;
+    };
+    return { user, buyerProfile: buyerProfile ?? null, sellerProfile: sellerProfile ?? null };
+  }
+
+  async updateBuyerProfile(
+    id: string,
+    input: BuyerProfileUpdate,
+  ): Promise<BuyerProfileRecord | null> {
+    // `preferredLang` is a `User` column: passing it to `buyerProfile.update`
+    // makes Prisma reject the whole update with "Unknown argument".
+    //
+    // Both writes share one transaction. Sequentially, a user row that outlives
+    // a deleted profile row committed the language and then failed on the
+    // profile — the half-write in review round 3. P2025 from either statement
+    // means a row is gone, which the caller answers as 404, and nothing is kept.
+    // `$transaction`'s callback parameter is typed by the generated client,
+    // which cannot be produced without `binaries.prisma.sh`. Naming the shape
+    // the two statements use keeps this checked here instead of silently `any`.
+    type BuyerProfileTransaction = {
+      user: {
+        update(args: {
+          where: { id: string };
+          data: { preferredLang: NonNullable<BuyerProfileUpdate['preferredLang']> };
+        }): Promise<unknown>;
+      };
+      buyerProfile: {
+        update(args: {
+          where: { userId: string };
+          data: BuyerProfileUpdate['profile'];
+        }): Promise<unknown>;
+      };
+    };
+    const inTransaction = this.prisma.$transaction as unknown as <T>(
+      fn: (tx: BuyerProfileTransaction) => Promise<T>,
+    ) => Promise<T>;
+
+    try {
+      return (await inTransaction(async (tx) => {
+        if (input.preferredLang !== undefined) {
+          await tx.user.update({
+            where: { id },
+            data: { preferredLang: input.preferredLang },
+          });
+        }
+        return (await tx.buyerProfile.update({
+          where: { userId: id },
+          data: input.profile,
+        })) as unknown as BuyerProfileRecord;
+      })) as BuyerProfileRecord;
+    } catch (error) {
+      // P2025: "An operation failed because it depends on one or more records
+      // that were not found." The row was deleted after the service checked for
+      // it, so this is a 404 rather than the 500 an unmapped error would give.
+      if ((error as { code?: string }).code === 'P2025') return null;
+      throw error;
+    }
   }
 }

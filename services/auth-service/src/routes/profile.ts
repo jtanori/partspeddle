@@ -1,26 +1,33 @@
+import type { FastifyReply } from 'fastify';
 import type { ZodFastifyInstance as FastifyInstance } from '../types';
 import { requireAuth } from '../middleware/auth';
 import { UpdateBuyerProfileSchema } from '@partspeddle/validators';
+import { AuthService, AuthServiceError } from '../services/auth-service';
 
+/**
+ * Issue #23: these routes used `app.prisma` directly. Every other route takes
+ * its storage from the injected `AuthRepository`, which is what lets the suite
+ * run without a database — profile was reachable only through Prisma, so
+ * `buildServer({ repository })` could not exercise it at all. The queries and
+ * the password-hash rule moved to `AuthService`; nothing here touches the ORM.
+ */
 export async function profileRoutes(app: FastifyInstance) {
+  const authService = new AuthService(app.repository, app.logger, app.authOptions);
+
+  const fail = (reply: FastifyReply, err: unknown) => {
+    if (err instanceof AuthServiceError) {
+      return reply.status(err.status).send({ error: err.message, code: err.code });
+    }
+    throw err;
+  };
+
   // Get own profile
   app.get('/me', { preValidation: requireAuth }, async (req, reply) => {
-    const userId = req.user!.sub;
-    const user = await app.prisma.user.findUnique({
-      where: { id: userId },
-      include: {
-        buyerProfile: true,
-        sellerProfile: true,
-      },
-    });
-    if (!user) {
-      return reply.status(404).send({ error: 'User not found', code: 'NOT_FOUND' });
+    try {
+      return reply.send(await authService.getProfile(req.user!.sub));
+    } catch (err) {
+      return fail(reply, err);
     }
-    // Never expose the password hash to the client: build the response
-    // explicitly rather than spreading the ORM row.
-    const safe = { ...user } as Record<string, unknown>;
-    delete safe.passwordHash;
-    return reply.send(safe);
   });
 
   // Update buyer profile
@@ -31,26 +38,12 @@ export async function profileRoutes(app: FastifyInstance) {
       schema: { body: UpdateBuyerProfileSchema },
     },
     async (req, reply) => {
-      const userId = req.user!.sub;
-      const { preferredLang, ...profileFields } = req.body as {
-        preferredLang?: 'EN' | 'ES';
-      } & Record<string, unknown>;
-
-      // `preferredLang` is a `User` column, not a `BuyerProfile` one — passing
-      // the validated body straight through makes Prisma reject the whole
-      // update with "Unknown argument preferredLang".
-      if (preferredLang !== undefined) {
-        await app.prisma.user.update({
-          where: { id: userId },
-          data: { preferredLang },
-        });
+      try {
+        const body = req.body as Record<string, unknown> & { preferredLang?: 'EN' | 'ES' };
+        return reply.send(await authService.updateBuyerProfile(req.user!.sub, body));
+      } catch (err) {
+        return fail(reply, err);
       }
-
-      const profile = await app.prisma.buyerProfile.update({
-        where: { userId },
-        data: profileFields,
-      });
-      return reply.send(profile);
     },
   );
 }

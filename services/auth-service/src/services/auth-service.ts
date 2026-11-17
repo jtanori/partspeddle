@@ -10,7 +10,7 @@ import { resolveJwtSecret } from '@partspeddle/auth';
 import type { TokenPair, JwtPayload } from '@partspeddle/auth';
 import type { Logger } from '@partspeddle/logger';
 import type { RegisterBuyer, RegisterSeller, Login } from '@partspeddle/validators';
-import type { AuthRepository, UserRecord } from './repository';
+import type { AuthRepository, BuyerProfileRecord, UserRecord } from './repository';
 import { createHash } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
 
@@ -403,6 +403,52 @@ export class AuthService {
       ipAddress: context.ip ?? null,
       userAgent: context.userAgent ?? null,
     });
+  }
+
+  /**
+   * Issue #23: `/me`. This used to be a Prisma query inside the route, which
+   * made profile the one thing the repository seam could not see. The rule that
+   * the password hash never leaves the service lives here now, beside the other
+   * security rules, and the route is a thin adapter.
+   */
+  async getProfile(userId: string): Promise<Record<string, unknown>> {
+    const profile = await this.repo.findProfile(userId);
+    if (!profile) {
+      throw new AuthServiceError('NOT_FOUND', 'User not found', 404);
+    }
+
+    const safe: Record<string, unknown> = { ...profile.user };
+    delete safe.passwordHash;
+    return { ...safe, buyerProfile: profile.buyerProfile, sellerProfile: profile.sellerProfile };
+  }
+
+  /**
+   * Issue #23: `/buyer`. `preferredLang` is a `User` column and the rest is
+   * buyer-profile data, so the split happens in the repository — the route no
+   * longer knows which table owns which field.
+   */
+  async updateBuyerProfile(
+    userId: string,
+    body: Record<string, unknown> & { preferredLang?: 'EN' | 'ES' },
+  ): Promise<BuyerProfileRecord> {
+    // Resolve before writing anything. `preferredLang` is a `User` column, and
+    // committing it before discovering that there is no buyer profile left a
+    // seller's account half-updated behind a 500 (#23 review, round 2).
+    const existing = await this.repo.findProfile(userId);
+    if (!existing) {
+      throw new AuthServiceError('NOT_FOUND', 'User not found', 404);
+    }
+    if (!existing.buyerProfile) {
+      throw new AuthServiceError('NOT_FOUND', 'Buyer profile not found', 404);
+    }
+
+    const { preferredLang, ...profile } = body;
+    const updated = await this.repo.updateBuyerProfile(userId, { preferredLang, profile });
+    if (!updated) {
+      // The profile was deleted between the check above and the write.
+      throw new AuthServiceError('NOT_FOUND', 'Buyer profile not found', 404);
+    }
+    return updated;
   }
 }
 

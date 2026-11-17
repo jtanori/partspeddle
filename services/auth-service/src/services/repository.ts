@@ -91,6 +91,26 @@ export interface AuditLogRecord {
   createdAt: Date;
 }
 
+/**
+ * A user with both profile rows attached (Issue #23).
+ *
+ * The routes used to ask Prisma for this shape and forward the row. Nothing is
+ * dropped on the way: `AuthService.getProfile` spreads `profile.user`, so every
+ * column the query returned still reaches the response body, including ones this
+ * interface does not name.
+ */
+export interface ProfileRecord {
+  user: UserRecord;
+  buyerProfile: BuyerProfileRecord | null;
+  sellerProfile: SellerProfileRecord | null;
+}
+
+export interface BuyerProfileUpdate {
+  /** A `User` column, not a buyer-profile one. */
+  preferredLang?: UserRecord['preferredLang'];
+  profile: Record<string, unknown>;
+}
+
 export interface NewUser {
   email: string;
   passwordHash: string;
@@ -133,6 +153,15 @@ export interface AuthRepository {
    * unknown-user path cost the same.
    */
   recordLoginAttempt(attempt: Omit<LoginAttemptRecord, 'id' | 'createdAt'>): Promise<void>;
+
+  /** Issue #23: `/me` reads the user and both profile rows as one shape. */
+  findProfile(userId: string): Promise<ProfileRecord | null>;
+
+  /**
+   * Issue #23: `/buyer`. The split matters — `preferredLang` belongs to the
+   * user, and the rest belongs to the buyer profile.
+   */
+  updateBuyerProfile(userId: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord | null>;
 }
 
 export interface OutboxEmail {
@@ -292,6 +321,28 @@ export function createInMemoryRepository(): InMemoryRepository {
 
     async recordLoginAttempt(attempt) {
       loginAttempts.push({ ...attempt, id: nextId(), createdAt: new Date() });
+    },
+
+    async findProfile(id) {
+      const user = [...users.values()].find((u) => u.id === id);
+      if (!user) return null;
+      return {
+        user,
+        buyerProfile: buyerProfiles.get(id) ?? null,
+        sellerProfile: sellerProfiles.get(id) ?? null,
+      };
+    },
+
+    async updateBuyerProfile(id, input) {
+      const user = [...users.values()].find((u) => u.id === id);
+      const profile = buyerProfiles.get(id);
+      // Both rows are resolved before either is written: the Prisma binding does
+      // the two updates in one transaction, and a double that committed the
+      // language first would hide exactly that half-write (#23 review round 4).
+      if (!user || !profile) return null;
+      if (input.preferredLang !== undefined) user.preferredLang = input.preferredLang;
+      Object.assign(profile, input.profile);
+      return profile;
     },
   };
 }
