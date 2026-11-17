@@ -431,6 +431,17 @@ export class AuthService {
     userId: string,
     body: Record<string, unknown> & { preferredLang?: 'EN' | 'ES' },
   ): Promise<BuyerProfileRecord> {
+    // Resolve before writing anything. `preferredLang` is a `User` column, and
+    // committing it before discovering that there is no buyer profile left a
+    // seller's account half-updated behind a 500 (#23 review, round 2).
+    const existing = await this.repo.findProfile(userId);
+    if (!existing) {
+      throw new AuthServiceError('NOT_FOUND', 'User not found', 404);
+    }
+    if (!existing.buyerProfile) {
+      throw new AuthServiceError('NOT_FOUND', 'Buyer profile not found', 404);
+    }
+
     const { preferredLang, ...profile } = body;
     return this.repo.updateBuyerProfile(userId, { preferredLang, profile });
   }
