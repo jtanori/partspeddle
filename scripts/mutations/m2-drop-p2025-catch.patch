@@ -1,0 +1,12 @@
+diff --git a/services/auth-service/src/services/prisma-repository.ts b/services/auth-service/src/services/prisma-repository.ts
+index 469d81a..62b2942 100644
+--- a/services/auth-service/src/services/prisma-repository.ts
++++ b/services/auth-service/src/services/prisma-repository.ts
+@@ -257,7 +257,6 @@ export class PrismaAuthRepository implements AuthRepository {
+       // P2025: "An operation failed because it depends on one or more records
+       // that were not found." The row was deleted after the service checked for
+       // it, so this is a 404 rather than the 500 an unmapped error would give.
+-      if ((error as { code?: string }).code === 'P2025') return null;
+       throw error;
+     }
+   }
