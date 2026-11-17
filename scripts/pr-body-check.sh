@@ -126,32 +126,59 @@ for line in body.splitlines():
         kept.append(line)
 
 TOKEN = re.compile(r"(?<![A-Za-z0-9/_-])[0-9a-f]{7,40}(?![A-Za-z0-9/_-])")
-NAMES_REF = re.compile(r"\b(branch|clones?|refs?)\b|\b(origin|arena|fix|docs|feat|chore)/", re.I)
+# Ref-like tokens only: they must resolve before they can exempt anything, which
+# is the correction to the lexical exception review round 3 found. `docs/foo.md`
+# matches this shape but does not resolve, so it exempts nothing.
+REF_TOKEN = re.compile(
+    r"(?<![A-Za-z0-9/_-])((?:origin/)?[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]+)+|main)(?![A-Za-z0-9._/-])"
+)
 
 
-def commit_exists(sha):
-    return subprocess.run(["git", "cat-file", "-e", sha + "^{commit}"], capture_output=True).returncode == 0
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, text=True)
 
 
-def is_ancestor(sha):
-    return subprocess.run(["git", "merge-base", "--is-ancestor", sha, ref], capture_output=True).returncode == 0
+def resolves(name):
+    return git("rev-parse", "--verify", "--quiet", name + "^{commit}").returncode == 0
+
+
+def carries(name, sha):
+    return git("merge-base", "--is-ancestor", sha, name).returncode == 0
 
 
 failures = 0
 for line in kept:
+    named = [m for m in dict.fromkeys(REF_TOKEN.findall(line)) if resolves(m)]
     for token in TOKEN.findall(line):
         if not re.search(r"[a-f]", token):
             continue
-        if is_ancestor(token):
+        if carries(ref, token):
             continue
-        if NAMES_REF.search(line):
-            print("note: " + token + " is cited as living elsewhere, which that line says")
+        works_on = [name for name in named if carries(name, token)]
+        if works_on:
+            print("note: " + token + " is on " + works_on[0] + ", which the line names")
             continue
         failures += 1
-        if commit_exists(token):
-            print("FAIL " + token + " exists but is not on " + ref + " - name the branch that carries it")
+        if named:
+            print(
+                "FAIL "
+                + token
+                + " is not on "
+                + ref
+                + " and the refs this line names ("
+                + ", ".join(named)
+                + ") do not carry it"
+            )
+        elif re.search(REF_TOKEN, line):
+            print(
+                "FAIL "
+                + token
+                + " is not on "
+                + ref
+                + " and the ref named on that line does not exist in this clone - fetch it, or quote the hash in a fence"
+            )
         else:
-            print("FAIL " + token + " is not a commit on " + ref)
+            print("FAIL " + token + " is not on " + ref + " - name the ref that carries it")
 print("SUMMARY " + str(failures))
 HASHPY
 )"

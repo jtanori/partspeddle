@@ -44,15 +44,15 @@ There is no issue to align with, so the alignment here is against the decision t
 
 ## 🔍 Evidence Provenance
 
-| #   | Claim                                        | Label    | Evidence                                                                                                                   |
-| --- | -------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------- |
-| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `3 entries · 1 guarded · 2 attention-only`                                                         |
-| 2   | a missing field is rejected                  | EXECUTED | mutation 2 → `FAIL L-0001: missing **Mechanism.**`, exit 1                                                                 |
-| 3   | a guard path that does not exist is rejected | EXECUTED | mutation 1 → `FAIL L-0001: guard path does not exist`, exit 1                                                              |
-| 4   | the Unmechanized list is compared to reality | EXECUTED | mutation 3 → `FAIL Unmechanized: missing attention-only entries L-0003`                                                    |
-| 5   | an invented commit hash is rejected          | EXECUTED | unresolvable hash in a body → `FAIL 1 cited SHA(s) do not resolve`, exit 1                                                 |
-| 6   | a body citing another branch's commit passes | EXECUTED | `--single-branch` clone of `docs/lessons` (where `8ad4717` is unseeable) → `✔ PASS ... every cited SHA is on docs/lessons` |
-| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 3 entries · 1 guarded · 2 attention-only`                                                              |
+| #   | Claim                                        | Label    | Evidence                                                                                                                             |
+| --- | -------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `3 entries · 1 guarded · 2 attention-only`                                                                   |
+| 2   | a missing field is rejected                  | EXECUTED | mutation 2 → `FAIL L-0001: missing **Mechanism.**`, exit 1                                                                           |
+| 3   | a guard path that does not exist is rejected | EXECUTED | mutation 1 → `FAIL L-0001: guard path does not exist`, exit 1                                                                        |
+| 4   | the Unmechanized list is compared to reality | EXECUTED | mutation 3 → `FAIL Unmechanized: missing attention-only entries L-0003`                                                              |
+| 5   | an invented commit hash is rejected          | EXECUTED | a body with a hash that is on no named ref → `FAIL 1 cited SHA(s) are not on <ref>`, exit 1                                          |
+| 6   | a fenced quotation of a foreign hash passes  | EXECUTED | `--single-branch` clone of `docs/lessons`, body's only foreign hash inside a fence → `✔ PASS ... every cited SHA is on docs/lessons` |
+| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 3 entries · 1 guarded · 2 attention-only`                                                                        |
 
 ## 🧪 Test Evidence
 
@@ -85,35 +85,47 @@ Four mutations, each applied to the committed file or body, each observed failin
 | `guard:` path renamed to a file that does not exist | `FAIL L-0001: guard path does not exist: scripts/does-not-exist.sh` — exit 1 |
 | an entry's `**Mechanism.**` marker removed          | `FAIL L-0001: missing **Mechanism.**` — exit 1                               |
 | `L-0003` dropped from the Unmechanized list         | `FAIL Unmechanized: missing attention-only entries L-0003` — exit 1          |
-| a PR body citing an unresolvable commit hash        | `FAIL 1 cited SHA(s) do not resolve in this repository` — exit 1             |
+| a PR body citing a hash on no named ref             | `FAIL 1 cited SHA(s) are not on <ref>` — exit 1                              |
 
 ## 🖥 Manual Verification
 
 ```
-$ BODY_FILE=docs/pr-body-23.md ./scripts/pr-body-check.sh
-  source: BODY_FILE=docs/pr-body-23.md (15847 chars)
-  ✔ PASS guard emits 0 warnings; every cited SHA is on docs/lessons
+$ BODY_REF=origin/docs/lessons BODY_FILE=docs/pr-body-lessons.md ./scripts/pr-body-check.sh
+  source: BODY_FILE=docs/pr-body-lessons.md (11475 chars, ref origin/docs/lessons)
+  ✔ PASS guard emits 0 warnings; every cited SHA is on origin/docs/lessons
 ```
 
-The new hash check earns its place on real data: PR #32's body cited `8ad4717`, a commit that existed only on the author's branch, and every check we had passed it for two review rounds.
+The check earns its place on real data: PR #32's body cited a commit hash that lived only on the author's branch, and every check we had passed it for two review rounds. That hash appears below inside a fence, because a fence is a quotation and a bare citation from another branch is what this check now refuses:
+
+```
+8ad4717 does not resolve to a commit here     (the old guard, for a hash on another branch)
+```
 
 ## 🔁 Review Rounds
 
 **Round 1** (external review, six findings, one medium):
 
-1. **Medium — the hash guard asked the wrong question.** It tested whether a commit exists in the _reader's_ object store, not whether it is on the branch under review. In a `--single-branch` clone of `docs/lessons`, this PR's own body failed with `8ad4717 does not resolve`, and `LESSONS.md` says the rule is "must resolve on the branch that document ships on". It now fails on **non-ancestry** against the reviewed ref, defaulting to the checked-out branch, and honours the "name the branch" exception on lines that say where a commit lives. Reproduced both ways: the merged guard exits 1 in that clone, this one exits 0 with a note.
+1. **Medium — the hash guard asked the wrong question.** It tested whether a commit exists in the _reader's_ object store, not whether it is on the branch under review. In a `--single-branch` clone of `docs/lessons`, this PR's own body failed with `does not resolve to a commit here` for a hash that lived on another branch, and `LESSONS.md` says the rule is "must resolve on the branch that document ships on". It now fails on **non-ancestry** against the reviewed ref, defaulting to the checked-out branch, and honours the "name the branch" exception on lines that say where a commit lives. Reproduced both ways: the merged guard exits 1 in that clone, this one exits 0 with a note.
 2. **The hash extraction scanned fenced blocks**, which the guard above it treats as quotations. Fences are now stripped before extraction.
 3. **`preflight.sh` checked `docs/pr-body-21.md`**, never the PR's own body, and would have reported a hash-only failure as "0 warning(s)". It now checks the live PR body when `gh` resolves one for the branch, falls back to `BODY_FILE`, and otherwise **says it cannot check** instead of passing. The failure row names both counts: `0 warning(s), 1 hash failure(s)`.
 4. **`BODY_REF` was dead code.** It is now the documented way to check another PR's body, since the ref defaults to the checked-out branch.
 5. **`lessons-check.sh` was blind to an entry whose heading it cannot parse** — changing the em dash made an entry vanish from every check. It now refuses any `### ` heading that does not parse.
 6. **Anti-scope counted three commits; there are four.**
 
+**Round 2** (external review, one medium, four low):
+
+1. **Medium — the exception was lexical, not verified.** `docs/` matched any repo path, so a fabricated hash passed on a line mentioning `docs/foo.md`; and naming `origin/main` exempted a hash it does not carry, exactly as naming the branch that did. The exemption now resolves the ref and requires `merge-base --is-ancestor`; a ref named but absent from the clone fails with "fetch it, or quote the hash in a fence", and a ref present but not carrying the hash fails naming both.
+2. **`## Unmechanized (n)` was unverified.** The tally is now checked against the list below it.
+3. **"Four commits" was five.**
+4. **Quoted output was stale and one command could not run on this branch.** The manual-verification command checks this branch's own body with an explicit ref, and the quoted `source:` line includes the ref it checked.
+5. **"This body cites no SHAs" was false** — it appears in one fenced quotation, and the Limits bullet now says that instead.
+
 ## 🚫 Anti-Scope Compliance
 
-Six files, four commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
+Six files, five commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
 
 ## Limits
 
 - **Two of the three lessons are unmechanised.** `L-0002` (handover state) and `L-0003` (mutation discipline) have no gate that can see them today, so they are listed as attention-only rather than described as solved — and each now names its **promotion path** rather than being called unfixable. For `L-0003` that is a mutation runner over changed files; the work is manual only because Stryker and `cargo-mutants` are not installed.
 - **The hash check is a new failure mode for existing bodies.** Any PR body citing a commit from another branch now fails until the citation is removed or the branch is named. That is intended, but it is a behaviour change to an existing gate and worth a deliberate look.
-- **This body deliberately cites no SHAs.** The commit hashes change when this is cherry-picked onto a new branch, and a body citing a hash that does not exist on its own branch is precisely what `L-0001` records.
+- **This body cites no commit hashes outside fenced quotations.** The hashes change when this is cherry-picked onto a new branch, and a bare hash that is not on its own branch is precisely what `L-0001` records. The one historical hash appears only inside a fence, where the guard treats it as a quotation rather than a claim.

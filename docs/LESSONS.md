@@ -66,9 +66,12 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 - **Enforcement.** `guard:` `scripts/pr-body-check.sh` extracts hex tokens outside fenced
   blocks and fails when one is not an **ancestor of the reviewed ref** — the question the rule
   asks. Asking only whether the object is present was a weaker check that passed here and
-  failed in a single-branch clone of the same branch; a line that names where the commit lives
-  (a branch, a remote ref, a clone) is the documented exception. The ref defaults to the
-  checked-out branch and is set with `BODY_REF` for another PR's body.
+  failed in a single-branch clone of the same branch. The exception is a **named ref that
+  resolves and carries the commit**: naming a ref is not enough, and a line naming `docs/foo.md`
+  exempts nothing because that does not resolve to a commit. A ref named but absent from the
+  clone fails with "fetch it, or quote the hash in a fence" — a fenced hash is a quotation, not
+  a claim. The ref under review defaults to the checked-out branch and is set with `BODY_REF`
+  for another PR's body.
 - **Recurrence.** Third occurrence, and the first two fixes were attention-only — a sentence
   added to a shared rule nobody could check. This one became a guard, which is the only reason
   it should stay fixed.
