@@ -99,10 +99,10 @@ The new hash check earns its place on real data: PR #32's body cited `8ad4717`, 
 
 ## 🚫 Anti-Scope Compliance
 
-Five files, three commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
+Six files, three commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
 
 ## Limits
 
-- **Two of the three lessons are unmechanised.** `L-0002` (handover state) and `L-0003` (mutation discipline) have no test that can see them, so they are listed as attention-only rather than described as solved. That is the honest state, and the file says so at the top rather than burying it.
+- **Two of the three lessons are unmechanised.** `L-0002` (handover state) and `L-0003` (mutation discipline) have no gate that can see them today, so they are listed as attention-only rather than described as solved — and each now names its **promotion path** rather than being called unfixable. For `L-0003` that is a mutation runner over changed files; the work is manual only because Stryker and `cargo-mutants` are not installed.
 - **The hash check is a new failure mode for existing bodies.** Any PR body citing a commit from another branch now fails until the citation is removed or the branch is named. That is intended, but it is a behaviour change to an existing gate and worth a deliberate look.
 - **This body deliberately cites no SHAs.** The commit hashes change when this is cherry-picked onto a new branch, and a body citing a hash that does not exist on its own branch is precisely what `L-0001` records.
