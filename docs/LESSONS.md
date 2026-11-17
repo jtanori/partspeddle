@@ -1,0 +1,108 @@
+# LESSONS.md — what went wrong, why, and what now prevents it
+
+This is the record of mistakes that cost us a review round or a retried command. It exists
+because prose decays and guards do not: a lesson that is only remembered gets corrected again
+in the next session, which is exactly what happened to `L-0001` three times inside one PR.
+
+Three artefacts own three different things:
+
+| Artefact          | Answers                                               |
+| ----------------- | ----------------------------------------------------- |
+| `docs/adr/`       | "why is the system built this way?"                   |
+| `AGENTS.md`       | "what must I do now?"                                 |
+| `docs/LESSONS.md` | "what went wrong, and what stops it happening again?" |
+
+Each `AGENTS.md` rule that came from a mistake cites its lesson ID; each lesson cites the
+guard that enforces it. A rule with no lesson is dogma. A lesson with no guard is decoration.
+
+## How to add an entry
+
+- Write it in the PR that fixes the mistake, while the details are still checkable.
+- Keep it under ~20 lines. If it needs more, the mechanism is not yet understood.
+- Fill every field. **Mechanism** is not "someone slipped" — it is the property of the process
+  or the tool that allowed the slip. Amazon's COE process rejects a root cause of "human error"
+  for this reason.
+- **Recurrence** is the important one. If this has happened before, say why the earlier fix did
+  not hold. That is the field that stops this file becoming a diary.
+- Enforcement is one of two tiers:
+  - `guard:` a test, script or check that fails. Quote its path; `scripts/lessons-check.sh`
+    verifies every quoted path exists.
+  - `attention:` nothing mechanical yet. These are listed under **Unmechanized** below and
+    counted by `preflight.sh`, so the debt stays visible instead of being forgotten.
+
+Entries are never deleted. If one stops being true, mark it superseded and link forward.
+
+## Unmechanized (2)
+
+- `L-0002` — handovers must carry their own state. No test can catch a wrong branch name; the
+  check is whether the block was run against the stated ref before it was sent.
+- `L-0003` — a test that cannot fail is not evidence. Mutation is a manual step until something
+  runs it for us.
+
+## Index
+
+| ID     | Lesson                                           | Since      | Enforcement |
+| ------ | ------------------------------------------------ | ---------- | ----------- |
+| L-0001 | A hash only exists on the branch that carries it | 2026-11-17 | guard       |
+| L-0002 | A handover must carry its own state              | 2026-11-17 | attention   |
+| L-0003 | A test that cannot fail is not evidence          | 2026-11-17 | attention   |
+
+## Entries
+
+### L-0001 — A hash only exists on the branch that carries it
+
+- **When.** 2026-11-17 · PR #32, review rounds 2–3 · **recurrence: 3×**
+- **Scenario.** The PR body named `8ad4717` as its failing control. The reviewer ran
+  `git cat-file -t 8ad4717` and got _not a valid object_: that commit existed only on the
+  author's branch, and the PR's control was `f9d22a4` after the cherry-pick. Two rounds later
+  the same class of error appeared again — a reply claimed the body had been corrected because
+  the _file_ had been corrected, while the PR's body field still carried the old hash.
+- **Mechanism.** Every citation was written while looking at one tree and read on another.
+  Nothing connected the text to the ref the reader would open, so a "correct" edit to a file
+  could leave the published text wrong and still pass every check we had.
+- **Rule.** A SHA in a document must resolve on the branch that document ships on. If a hash
+  exists only elsewhere, say which branch it is on in the same sentence.
+- **Enforcement.** `guard:` `scripts/pr-body-check.sh` extracts every hex token from the body
+  and fails when one does not resolve to a commit; it also reports, without failing, hashes
+  that exist but are not reachable from the reviewed head.
+- **Recurrence.** Third occurrence, and the first two fixes were attention-only — a sentence
+  added to a shared rule nobody could check. This one became a guard, which is the only reason
+  it should stay fixed.
+
+### L-0002 — A handover must carry its own state
+
+- **When.** 2026-11-17 · PR #32 handovers · **recurrence: 3×**
+- **Scenario.** Three handover blocks failed on the recipient's machine: one switched to a
+  misspelled branch, one cited a SHA the recipient's clone had never fetched
+  (`fatal: bad revision 'caca5ad'`), and one would have failed on a `package.json` conflict
+  because the target branch was behind `main`. Each time the recipient had to diagnose state
+  the block should have established itself.
+- **Mechanism.** The block was written from the author's working state, which already contained
+  the fetch, the branch and the objects. Nothing in the block re-created that state, so it only
+  worked where it was written.
+- **Rule.** A handover fetches the ref it needs, names the branch it switches to, and cites
+  full SHAs — in one command. Run it against a clean checkout of the target ref before sending
+  it, not after the recipient reports the failure.
+- **Enforcement.** `attention:` no test can see a wrong branch name. The check is procedural:
+  the block is executed against a throwaway worktree at the target tip before it is sent.
+- **Recurrence.** Third occurrence. The first two were called out and then repeated, which is
+  the definition of a lesson that needs a guard — but the only guard available is the
+  discipline of running the block, so it stays on the attention list.
+
+### L-0003 — A test that cannot fail is not evidence
+
+- **When.** 2026-11-17 · PR #32, rounds 2–3, and issue #19 · **recurrence: 2×**
+- **Scenario.** Two reviewer findings were "this test cannot fail": the seller half of a
+  response had no test at all, and a later race test stubbed the very method under test
+  (`updateBuyerProfile: async () => null`), so it proved a 404 response while never performing
+  a write. The implementation was wrong in both cases and the suite was green.
+- **Mechanism.** The tests were written to describe the intended behaviour rather than to
+  distinguish it from the broken behaviour. A green run was treated as evidence without asking
+  what change would turn it red.
+- **Rule.** State the mutation before claiming coverage: name the edit that should make this
+  test fail, apply it, and check that exactly the intended test fails. A test with no such
+  mutation has unknown value.
+- **Enforcement.** `attention:` mutation is manual. Where it has been done, the PR body records
+  the mutation and its failure message, so a reviewer can repeat it.
+- **Recurrence.** The same finding arrived in two consecutive rounds, which is why it is written
+  down rather than fixed twice.

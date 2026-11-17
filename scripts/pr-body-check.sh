@@ -89,12 +89,50 @@ fi
 OUTPUT="$(printf '%s' "$BODY" | PR_BODY="$(cat)" bash "$TMP/pr_guard.sh" 2>&1)"
 WARNINGS="$(printf '%s\n' "$OUTPUT" | grep -c '::warning::' || true)"
 
+# --- L-0001: every SHA in the body must resolve in this repository ------------
+# The guard above reads the prose; it cannot tell a real commit hash from an
+# invented one. A body citing a commit that does not exist passed every check we
+# had for two review rounds. Short all-digit tokens are skipped: they are almost
+# always fragments of the UUIDs in the examples, not commit hashes.
+REF="${BODY_REF:-HEAD}"
+MISSING_HASHES=0
+HASH_NOTES=""
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  # A token must not be part of a longer word: `arena/a25f5404-partspeddle` is a
+  # branch name, not a commit, and the boundaries on `/` and `-` exclude it.
+  TOKENS="$(printf '%s' "$BODY" | python3 -c '
+import re, sys
+text = sys.stdin.read()
+for token in sorted(set(re.findall(r"(?<![A-Za-z0-9/_-])[0-9a-f]{7,40}(?![A-Za-z0-9/_-])", text))):
+    if re.search(r"[a-f]", token):
+        print(token)
+')"
+  while IFS= read -r token; do
+    [ -n "$token" ] || continue
+    if ! git cat-file -e "${token}^{commit}" 2>/dev/null; then
+      MISSING_HASHES=$((MISSING_HASHES + 1))
+      HASH_NOTES="${HASH_NOTES}      ${token} does not resolve to a commit here"$'\n'
+    elif [ -n "${BODY_REF:-}" ] && ! git merge-base --is-ancestor "$token" "$REF" 2>/dev/null; then
+      # Only reported when a ref was named explicitly; otherwise "not reachable
+      # from HEAD" is noise, since a body may legitimately cite another branch.
+      HASH_NOTES="${HASH_NOTES}      note: ${token} exists but is not reachable from ${REF}"$'\n'
+    fi
+  done <<< "$TOKENS"
+fi
+
 printf '  source: %s (%s chars)\n' "$SOURCE" "${#BODY}"
-if [ "${WARNINGS:-0}" -eq 0 ]; then
-  printf '  \033[32m✔ PASS\033[0m guard emits 0 warnings\n'
+if [ "${WARNINGS:-0}" -eq 0 ] && [ "$MISSING_HASHES" -eq 0 ]; then
+  printf '  \033[32m✔ PASS\033[0m guard emits 0 warnings; every cited SHA resolves\n'
+  [ -z "$HASH_NOTES" ] || printf '%s' "$HASH_NOTES"
   exit 0
 fi
 
-printf '  \033[31m✘ FAIL\033[0m guard emits %s warning(s):\n' "$WARNINGS"
-printf '%s\n' "$OUTPUT" | grep '::warning::' | sed 's/^/      /'
+if [ "${WARNINGS:-0}" -gt 0 ]; then
+  printf '  \033[31m✘ FAIL\033[0m guard emits %s warning(s):\n' "$WARNINGS"
+  printf '%s\n' "$OUTPUT" | grep '::warning::' | sed 's/^/      /'
+fi
+if [ "$MISSING_HASHES" -gt 0 ]; then
+  printf '  \033[31m✘ FAIL\033[0m %s cited SHA(s) do not resolve in this repository:\n' "$MISSING_HASHES"
+fi
+[ -z "$HASH_NOTES" ] || printf '%s' "$HASH_NOTES"
 exit 1
