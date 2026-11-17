@@ -443,7 +443,12 @@ export class AuthService {
     }
 
     const { preferredLang, ...profile } = body;
-    return this.repo.updateBuyerProfile(userId, { preferredLang, profile });
+    const updated = await this.repo.updateBuyerProfile(userId, { preferredLang, profile });
+    if (!updated) {
+      // The profile was deleted between the check above and the write.
+      throw new AuthServiceError('NOT_FOUND', 'Buyer profile not found', 404);
+    }
+    return updated;
   }
 }
 

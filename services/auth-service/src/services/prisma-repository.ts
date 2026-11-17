@@ -205,7 +205,10 @@ export class PrismaAuthRepository implements AuthRepository {
     return { user, buyerProfile: buyerProfile ?? null, sellerProfile: sellerProfile ?? null };
   }
 
-  async updateBuyerProfile(id: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord> {
+  async updateBuyerProfile(
+    id: string,
+    input: BuyerProfileUpdate,
+  ): Promise<BuyerProfileRecord | null> {
     // `preferredLang` is a `User` column: passing it to `buyerProfile.update`
     // makes Prisma reject the whole update with "Unknown argument".
     if (input.preferredLang !== undefined) {
@@ -215,9 +218,17 @@ export class PrismaAuthRepository implements AuthRepository {
       });
     }
 
-    return (await this.prisma.buyerProfile.update({
-      where: { userId: id },
-      data: input.profile,
-    })) as unknown as BuyerProfileRecord;
+    try {
+      return (await this.prisma.buyerProfile.update({
+        where: { userId: id },
+        data: input.profile,
+      })) as unknown as BuyerProfileRecord;
+    } catch (error) {
+      // P2025: "An operation failed because it depends on one or more records
+      // that were not found." The row was deleted after the service checked for
+      // it, so this is a 404 rather than the 500 an unmapped error would give.
+      if ((error as { code?: string }).code === 'P2025') return null;
+      throw error;
+    }
   }
 }

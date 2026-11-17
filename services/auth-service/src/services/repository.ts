@@ -161,7 +161,7 @@ export interface AuthRepository {
    * Issue #23: `/buyer`. The split matters — `preferredLang` belongs to the
    * user, and the rest belongs to the buyer profile.
    */
-  updateBuyerProfile(userId: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord>;
+  updateBuyerProfile(userId: string, input: BuyerProfileUpdate): Promise<BuyerProfileRecord | null>;
 }
 
 export interface OutboxEmail {
@@ -340,7 +340,9 @@ export function createInMemoryRepository(): InMemoryRepository {
         user.preferredLang = input.preferredLang;
       }
       const profile = buyerProfiles.get(id);
-      if (!profile) throw new Error(`Buyer profile for ${id} not found`);
+      // Null rather than a throw: the row can disappear between the service's
+      // check and this write, and the caller answers 404 for that (#23 round 3).
+      if (!profile) return null;
       Object.assign(profile, input.profile);
       return profile;
     },
