@@ -18,7 +18,7 @@
  * migrations — a silent wait is indistinguishable from a slow one.
  */
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { execSync } from 'node:child_process';
+import { execSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { FastifyInstance } from 'fastify';
 
@@ -48,17 +48,26 @@ function done(suffix = ''): void {
 }
 
 export async function startHarness(): Promise<Harness> {
-  // Fail in a second, with a usable message, instead of hanging for the hook
-  // timeout when Docker is not running.
-  phase('docker: is the daemon reachable?');
-  try {
-    execSync('docker info', { stdio: 'ignore', timeout: 20_000 });
-    done();
-  } catch {
+  // Advisory only. `docker info` can be slow on a Desktop install that is busy,
+  // and a probe that turns a 20s response into "Docker is not running" sends the
+  // reader after the wrong problem — which it did. A timeout here means nothing;
+  // only a missing CLI or a fast non-zero exit is worth failing on.
+  phase('docker: is the daemon reachable? (advisory)');
+  const probe = spawnSync('docker', ['info'], { stdio: 'ignore', timeout: 5_000 });
+  if (probe.error && (probe.error as NodeJS.ErrnoException).code === 'ENOENT') {
     throw new Error(
-      'Docker is not reachable, so the integration suite cannot run. Start Docker Desktop ' +
-        'and re-run, or unset RUN_INTEGRATION to skip these suites on purpose.',
+      'The `docker` CLI is not on PATH, so the integration suite cannot run. Install Docker, ' +
+        'or unset RUN_INTEGRATION to skip these suites on purpose.',
     );
+  }
+  if (probe.status === 0) {
+    done();
+  } else {
+    console.log(
+      `[harness]   inconclusive (status ${probe.status ?? 'timeout'}) — continuing; ` +
+        'if the container cannot start, its own error says why',
+    );
+    phaseStartedAt = Date.now();
   }
 
   phase('container: starting postgres:16-alpine (a first run pulls the image)');
