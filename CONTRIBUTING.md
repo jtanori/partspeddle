@@ -52,6 +52,10 @@ Examples:
 
 Use standard commits. Do not amend or force-push `main` when open PRs/branches exist.
 
+Mechanical reformatting commits are listed in `.git-blame-ignore-revs`. Configure it once —
+`git config blame.ignoreRevsFile .git-blame-ignore-revs` — so `git blame` steps over them
+instead of attributing every line in a file to a whitespace change.
+
 ## When You're Done
 
 - Use `.github/pull_request_template.md`.

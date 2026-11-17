@@ -69,10 +69,16 @@ route half — run `make db-generate && pnpm typecheck` with network access.
 
 ### 2. Rust code has never been compiled
 
-There is no Rust toolchain in the development sandbox, so `cargo test
---workspace` and all eight engine binaries are unverified. The files touched
-here parse cleanly (tree-sitter, 0 errors) but have not been type-checked.
-Expect possible compile errors on first build.
+A toolchain appeared on 2026-11-17 — 1.99.1, the version `rust-toolchain.toml`
+pins — and its first command, `cargo fmt --all --check` (the opening gate in
+`.githooks/pre-push`), failed on every branch including `main`: nothing under
+`engines/` had ever been through rustfmt. The formatting baseline now exists;
+`scripts/rustfmt-baseline.sh` cuts that commit and records the before-state.
+
+Compilation is still unverified. `cargo check --workspace --all-targets` and
+`cargo test --workspace` have not been seen green, the files parse cleanly
+(tree-sitter, 0 errors) but have not been type-checked, and eight engine
+binaries have never been built. Expect compile errors on the first full build.
 
 ### 3. ~~No Prisma migrations~~ — fixed
 
