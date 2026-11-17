@@ -2,7 +2,8 @@
 
 This is the record of mistakes that cost us a review round or a retried command. It exists
 because prose decays and guards do not: a lesson that is only remembered gets corrected again
-in the next session, which is exactly what happened to `L-0001` three times inside one PR.
+in the next session, which is exactly what happened to `L-0001` three times inside one PR,
+and to `L-0004` in the round that merged its guard.
 
 Three artefacts own three different things:
 
@@ -40,13 +41,34 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 - `L-0003` — a test that cannot fail is not evidence. Mutation is a manual step until a runner
   does it: Stryker or `cargo-mutants` over changed files.
 
+### L-0004 — A check verified on a different shell is not verified
+
+- **When.** 2026-11-17 · PR #33, round 3 · **recurrence: 1×** (one defect, three scripts)
+- **Scenario.** The hash guard was written, run and mutation-tested over two review rounds, all
+  on bash 5.2. On the reviewer's machine — macOS `/bin/bash` 3.2 — it died at parse time with
+  `unexpected EOF while looking for matching \`` and never reached a single check. The same
+  construct was already in two other scripts, one of which had never been run at all.
+- **Mechanism.** "Verified" meant "verified here". The check was exercised in the author's
+  environment and nowhere else, so every passing run confirmed the logic and none confirmed
+  that the file would execute where it ships.
+- **Rule.** Say which environment a check was run in, and run it in the one the users have.
+  For shell scripts in this repo that is bash 3.2: `env -i PATH=/bin:/usr/bin /bin/bash -n`.
+- **Enforcement.** `guard:` `scripts/preflight.sh` scans every tracked shell script for this class —
+  a heredoc opened inside a command substitution, which bash 5 accepts and 3.2 rejects — and
+  fails naming the file and line. It is the last alternative in the bash-3.2 row. The scan is
+  a class detector, not a shell emulator: 3.2 differences outside that pattern are still only
+  caught by running the script on 3.2.
+- **Recurrence.** First occurrence, found the day the check merged — by the reviewer, not by
+  us. The three scripts sharing the defect is the reason it is a scan and not a note.
+
 ## Index
 
-| ID     | Lesson                                           | Since      | Enforcement |
-| ------ | ------------------------------------------------ | ---------- | ----------- |
-| L-0001 | A hash only exists on the branch that carries it | 2026-11-17 | guard       |
-| L-0002 | A handover must carry its own state              | 2026-11-17 | attention   |
-| L-0003 | A test that cannot fail is not evidence          | 2026-11-17 | attention   |
+| ID     | Lesson                                                | Since      | Enforcement |
+| ------ | ----------------------------------------------------- | ---------- | ----------- |
+| L-0001 | A hash only exists on the branch that carries it      | 2026-11-17 | guard       |
+| L-0002 | A handover must carry its own state                   | 2026-11-17 | attention   |
+| L-0003 | A test that cannot fail is not evidence               | 2026-11-17 | attention   |
+| L-0004 | A check verified on a different shell is not verified | 2026-11-17 | guard       |
 
 ## Entries
 

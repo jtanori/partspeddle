@@ -29,7 +29,7 @@ There is no issue to align with, so the alignment here is against the decision t
 | -------------------------------- | ----------------------------------------------------------------------------------------------- |
 | One file, split only if it grows | `docs/LESSONS.md`, entries with stable ids                                                      |
 | Tiered enforcement               | `guard:` or `attention:`; attention-only entries are listed at the top and counted by preflight |
-| Seed only what recurred          | three entries, each with a recurrence count                                                     |
+| Seed only what recurred          | three entries with a recurrence count, plus one that shipped a defect before it could recur     |
 | Link rules and lessons both ways | rules 10–12 cite their lessons; a Lessons table maps them back                                  |
 | A lesson should fail something   | `L-0001` is mechanised in `pr-body-check.sh`; the other two are honestly marked unmechanised    |
 
@@ -46,13 +46,13 @@ There is no issue to align with, so the alignment here is against the decision t
 
 | #   | Claim                                        | Label    | Evidence                                                                                                                             |
 | --- | -------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `3 entries · 1 guarded · 2 attention-only`                                                                   |
+| 1   | the file enforces its own format             | EXECUTED | `lessons-check: clean`, `4 entries · 2 guarded · 2 attention-only`                                                                   |
 | 2   | a missing field is rejected                  | EXECUTED | mutation 2 → `FAIL L-0001: missing **Mechanism.**`, exit 1                                                                           |
 | 3   | a guard path that does not exist is rejected | EXECUTED | mutation 1 → `FAIL L-0001: guard path does not exist`, exit 1                                                                        |
 | 4   | the Unmechanized list is compared to reality | EXECUTED | mutation 3 → `FAIL Unmechanized: missing attention-only entries L-0003`                                                              |
 | 5   | an invented commit hash is rejected          | EXECUTED | a body with a hash that is on no named ref → `FAIL 1 cited SHA(s) are not on <ref>`, exit 1                                          |
 | 6   | a fenced quotation of a foreign hash passes  | EXECUTED | `--single-branch` clone of `docs/lessons`, body's only foreign hash inside a fence → `✔ PASS ... every cited SHA is on docs/lessons` |
-| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 3 entries · 1 guarded · 2 attention-only`                                                                        |
+| 7   | preflight runs the checker                   | EXECUTED | `PASS lessons-check 4 entries · 2 guarded · 2 attention-only`                                                                        |
 
 ## 🧪 Test Evidence
 
@@ -60,7 +60,7 @@ Checker on the real file:
 
 ```
 lessons-check: docs/LESSONS.md
-  3 entries · 1 guarded · 2 attention-only
+  4 entries · 2 guarded · 2 attention-only
 lessons-check: clean
 ```
 
@@ -68,7 +68,7 @@ Preflight on a clean tree:
 
 ```
   PASS    pr-body-check              0 warnings, every SHA on the ref (live PR body for docs/lessons)
-  PASS    lessons-check              3 entries · 1 guarded · 2 attention-only
+  PASS    lessons-check              4 entries · 2 guarded · 2 attention-only
   9 passed, 1 failed, 0 known (#20), 1 skipped
 ```
 
@@ -128,7 +128,7 @@ The check earns its place on real data: PR #32's body cited a commit hash that l
 
 ## 🚫 Anti-Scope Compliance
 
-Seven files, eight commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (a lessons row and one new bash-3.2 pattern), `scripts/repair-db.sh` (one heredoc moved out of a command substitution, found by that pattern), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
+Seven files, nine commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (a lessons row and one new bash-3.2 pattern), `scripts/repair-db.sh` (one heredoc moved out of a command substitution, found by that pattern), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
 
 ## Limits
 
