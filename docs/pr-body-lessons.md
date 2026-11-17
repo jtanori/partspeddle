@@ -120,9 +120,15 @@ The check earns its place on real data: PR #32's body cited a commit hash that l
 4. **Quoted output was stale and one command could not run on this branch.** The manual-verification command checks this branch's own body with an explicit ref, and the quoted `source:` line includes the ref it checked.
 5. **"This body cites no SHAs" was false** — it appears in one fenced quotation, and the Limits bullet now says that instead.
 
+**Round 3** (the PR's own gate caught it on the author's machine):
+
+1. **The hash guard would not start on macOS bash 3.2.** It opened a heredoc inside `$( ... )`, which bash 5 parses and bash 3.2 does not — the reviewer's run failed at line 130 with an unmatched-backtick error. The heredoc now writes to a file at command level and the variable is read back. Every local run of that check in the previous two rounds was on bash 5.2, which is why nobody saw it.
+2. **The bash-3.2 scan had a blind spot** for exactly that class. It now also flags a heredoc opened inside a command substitution, and the pattern immediately found `repair-db.sh`, pre-existing on `main`, with the same defect; it is fixed here. It also found `scripts/apply-issue-25-retype.sh`, which exists only on the session branch and is fixed there — that script is not in this PR because the #25 work it belongs to has not merged.
+3. **This is the failure mode the lesson file is about.** A check verified only on the author's shell is `L-0003` in another costume: the mutation "run it on bash 3.2" was never performed.
+
 ## 🚫 Anti-Scope Compliance
 
-Six files, five commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (one row), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
+Seven files, eight commits: `docs/LESSONS.md` (new), `scripts/lessons-check.sh` (new), `scripts/pr-body-check.sh` (a hash check appended), `scripts/preflight.sh` (a lessons row and one new bash-3.2 pattern), `scripts/repair-db.sh` (one heredoc moved out of a command substitution, found by that pattern), `AGENTS.md` (links), `docs/pr-body-lessons.md` (this body). No product code, no migration, no new dependency, no lockfile change, no change to `.github/workflows`.
 
 ## Limits
 
