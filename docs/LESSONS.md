@@ -61,6 +61,30 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 - **Recurrence.** First occurrence, found the day the check merged — by the reviewer, not by
   us. The three scripts sharing the defect is the reason it is a scan and not a note.
 
+### L-0005 — A commit inherits its parent from ambient state
+
+- **When.** 2026-11-17 · the session behind PR #33 and the profile work · **recurrence: 4×**
+- **Scenario.** The working tree kept its files while `HEAD` was reset to the branch's
+  original base. Four commits were built on that base, each recording a tree that deleted
+  dozens of files the remote branch still had. Every push was refused as non-fast-forward,
+  so none landed — but only because the remote happened to be ahead.
+- **Mechanism.** A commit's parent is whatever `HEAD` points at, and nothing in the commit
+  command says what that should be. The tree looked current, so the commit looked current:
+  `git status` compares the index with `HEAD`, never with the remote, so a hundred deletions
+  appeared as a tidy list of additions.
+- **Rule.** Say what the parent is before committing — `git log --oneline -1` — and confirm
+  the remote tip is an ancestor before pushing. When the tree and `HEAD` disagree about
+  which commit this is, reset to the remote and re-apply the files; do not commit what is
+  on disk.
+- **Enforcement.** `guard:` `.githooks/pre-commit` refuses a commit whose staged tree deletes
+  files the upstream still has, after subtracting the deletions the commit actually intends
+  (those visible against `HEAD`), so a deliberate `git rm` still passes. `ALLOW_DELETE=1`
+  for the rest. `scripts/pre-commit-selftest.sh` proves both halves and runs in
+  `scripts/preflight.sh`.
+- **Recurrence.** Four times in one session, every one caught by a push rejection rather
+  than by a check of ours. It is a guard now because "remember to look" is exactly the kind
+  of rule that works only when a machine enforces it.
+
 ## Index
 
 | ID     | Lesson                                                | Since      | Enforcement |
@@ -69,6 +93,7 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 | L-0002 | A handover must carry its own state                   | 2026-11-17 | attention   |
 | L-0003 | A test that cannot fail is not evidence               | 2026-11-17 | attention   |
 | L-0004 | A check verified on a different shell is not verified | 2026-11-17 | guard       |
+| L-0005 | A commit inherits its parent from ambient state       | 2026-11-17 | guard       |
 
 ## Entries
 

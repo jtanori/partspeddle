@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+#
+# pre-commit: refuse a commit whose tree silently reverts the upstream branch.
+#
+# Why this exists: a session rebuilt its working tree after the sandbox reset
+# HEAD to the branch's original base while leaving the newer files in place. Four
+# commits were built on that stale base, and each recorded a tree that deleted
+# dozens of files the remote branch still had. `git push` rejected all four as
+# non-fast-forward — luck, not a control: a stale commit shaped like a
+# fast-forward would have landed.
+#
+# The rule is narrow on purpose. Deletions the branch *intends* are subtracted:
+# the ones this commit makes (visible against HEAD, which is what `git rm`
+# produces) and the ones earlier commits on this branch already made since it
+# diverged from the upstream. What is left is the set of files the upstream still
+# has, the staged tree does not, and the branch never meant to drop: exactly what
+# a stale base looks like, and nothing else.
+#
+#   ALLOW_DELETE=1 git commit ...    # when the deletion is deliberate and large
+#
+set -uo pipefail
+
+[ "${ALLOW_DELETE:-0}" = "1" ] && exit 0
+
+# Compare against the upstream of this branch, falling back to origin/<branch>
+# for a local branch that has never pushed.
+# `rev-parse --abbrev-ref --symbolic-full-name '@{upstream}'` answers with the
+# literal string `@{upstream}` and exit 128 when the upstream is configured but
+# its remote-tracking ref is gone — pruned, or a --single-branch clone. Taken as
+# a name, that made the guard diff against a ref that does not exist, find
+# nothing, and pass: a broken upstream silently disabled it, with a git `fatal:`
+# on the terminal as the only clue. Resolvability is the question, so
+# resolvability is asked.
+upstream=""
+if git rev-parse --verify --quiet '@{upstream}' >/dev/null 2>&1; then
+  upstream="$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)"
+fi
+if [ -z "$upstream" ]; then
+  branch="$(git symbolic-ref --short -q HEAD || true)"
+  if [ -n "$branch" ] && git rev-parse --verify --quiet "refs/remotes/origin/$branch" >/dev/null 2>&1; then
+    upstream="origin/$branch"
+  fi
+fi
+
+# No upstream, or no commit yet: nothing to compare against. Stay out of the way.
+[ -z "$upstream" ] && exit 0
+git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || exit 0
+
+# Two kinds of intended deletion, because "this branch meant to" is not the same
+# as "this commit deletes":
+#   - what this commit removes (index vs HEAD) — what `git rm` produces;
+#   - what the branch has already removed since it diverged from the upstream.
+# Subtracting only the first refused every later commit on a branch that had made
+# one deliberate deletion, including the one ALLOW_DELETE=1 had just permitted:
+# the file stays "missing" until a push catches the remote up, so the branch was
+# refused commit after commit, with a message describing a deletion that commit
+# did not contain.
+mb="$(git merge-base HEAD "$upstream" 2>/dev/null || true)"
+intended="$(
+  git diff --cached --diff-filter=D --name-only HEAD
+  if [ -n "$mb" ]; then git diff --diff-filter=D --name-only "$mb" HEAD; fi
+)"
+unintended="$(comm -23 \
+  <(git diff --cached --diff-filter=D --name-only "$upstream" | sort) \
+  <(printf '%s\n' "$intended" | sed '/^$/d' | sort -u))"
+[ -z "$unintended" ] && exit 0
+
+count="$(printf '%s\n' "$unintended" | wc -l | tr -d ' ')"
+{
+  printf '\033[31m✘ pre-commit refused\033[0m — this tree is missing %s file(s) that %s still has:\n' \
+    "$count" "$upstream"
+  printf '%s\n' "$unintended" | head -20 | sed 's/^/    /'
+  if [ "$count" -gt 20 ]; then
+    printf '    … and %s more\n' "$((count - 20))"
+  fi
+  printf '\n  This is the shape of a commit built on a stale base. Check the parent:\n'
+  printf '    git log --oneline -1\n'
+  printf '    git merge-base --is-ancestor %s HEAD ; echo $?\n' "$upstream"
+  printf '  If the parent is not what you expect, this recovers without losing staged work:\n'
+  printf '    git stash push -u -m "stale-base recovery"\n'
+  printf '    git reset --hard %s\n' "$upstream"
+  printf '    git stash pop\n\n'
+  printf '  If the deletion is deliberate: ALLOW_DELETE=1 git commit …\n'
+} >&2
+exit 1
