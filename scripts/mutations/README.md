@@ -4,7 +4,14 @@ A test that cannot fail is not evidence (`docs/LESSONS.md` L-0003). Each patch h
 breaks the production code on purpose, so the suite can be shown to notice. They are
 never applied on a branch that is going to be merged.
 
-Run one like this, from the repository root:
+The whole sequence — the baseline suite plus every mutant, each reverted — is one command, and
+it refuses to read a mutant against an already-red suite:
+
+```
+./scripts/verify-run.sh
+```
+
+To run one by hand, from the repository root:
 
 ```
 PATCH=scripts/mutations/m1-sequential-writes.patch
