@@ -12,7 +12,10 @@
 set -uo pipefail
 
 ROOT="$(git rev-parse --show-toplevel)"
-HOOK="$ROOT/.githooks/pre-commit"
+# HOOK_PATH lets a mutation be run without editing the tracked hook, which is
+# how the cases below were shown to catch their own bugs rather than passing
+# vacuously.
+HOOK="${HOOK_PATH:-$ROOT/.githooks/pre-commit}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
@@ -84,7 +87,56 @@ git rm -q b.txt
 rc="$(run_hook)"
 if [ "$rc" -eq 0 ]; then ok 'allows a deliberate git rm'; else bad "expected exit 0 on a git rm, got $rc"; fi
 
-# 4 — no upstream: nothing to compare, so stay out of the way.
+# 4 — the deletion was made by an earlier commit on this branch, not by this one.
+# The file is gone from the tree and from HEAD, so only a comparison against the
+# branch's own divergence can tell it apart from a stale base. Before this case
+# existed, the commit that made the deletion passed (case 3) and every commit
+# after it was refused, because the dropped file stays "missing" from the
+# upstream's point of view until a push catches the remote up.
+mkrepo branch-delete
+git rm -q b.txt
+git commit -qm 'deliberate drop of b'
+printf 'mine\n' > mine.txt
+git add mine.txt
+rc="$(run_hook)"
+if [ "$rc" -eq 0 ]; then ok 'a deletion made by an earlier commit does not refuse this one'; else bad "expected exit 0 after an earlier deletion, got $rc"; fi
+
+# 5 — no upstream configured, but origin/<branch> exists and is ahead: the
+# fallback has to notice. Every other case here configures an upstream, so this
+# path — the one this repository's branches actually take — went unexercised
+# until a review asked for it.
+mkrepo fallback
+git checkout -qb ahead
+printf 'c\n' > c.txt
+git add c.txt
+git commit -qm 'upstream adds c'
+git update-ref refs/remotes/origin/work HEAD
+git checkout -q work
+git branch --unset-upstream work >/dev/null 2>&1 || true
+printf 'mine\n' > mine.txt
+git add mine.txt
+rc="$(run_hook)"
+if [ "$rc" -eq 1 ]; then ok 'falls back to origin/<branch> when no upstream is configured'; else bad "expected exit 1 via the origin/<branch> fallback, got $rc"; fi
+
+# 6 — the upstream is configured but its remote-tracking ref is gone, which is
+# what a pruned ref or a --single-branch clone leaves behind. `rev-parse` answers
+# the literal string `@{upstream}` there, so a guard that trusts the answer
+# compares against a ref that does not exist, finds nothing, and passes.
+mkrepo broken-upstream
+git checkout -qb ahead
+printf 'c\n' > c.txt
+git add c.txt
+git commit -qm 'upstream adds c'
+git update-ref refs/remotes/origin/work HEAD
+git checkout -q work
+git config branch.work.remote origin
+git config branch.work.merge refs/heads/absent
+printf 'mine\n' > mine.txt
+git add mine.txt
+rc="$(run_hook)"
+if [ "$rc" -eq 1 ]; then ok 'a configured-but-missing upstream falls back instead of passing silently'; else bad "expected exit 1 when the upstream ref is missing, got $rc"; fi
+
+# 7 — no upstream: nothing to compare, so stay out of the way.
 dir="$TMP/noup"
 git init -q "$dir"
 cd "$dir" || exit 1

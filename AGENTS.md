@@ -157,12 +157,15 @@ rounds lost to exactly that.
 
 `HEAD` is whatever the last reset left behind, and `git commit` inherits it without
 saying so. After any environment reset, run `git log --oneline -1` and compare it
-with the remote tip before committing. If the tree is current and `HEAD` is not,
-reset to the remote and re-apply the files instead of committing what is on disk.
+with the remote tip before committing. If the tree is current and `HEAD` is not, keep
+the files and move `HEAD`: `git stash push -u`, `git reset --hard <upstream>`,
+`git stash pop`. Do not run the reset on its own — it deletes the staged files you are
+trying to rescue, which is the one thing this advice exists to prevent.
 
 `L-0005`, guarded by `.githooks/pre-commit`: a commit whose tree drops files the
-upstream still has is refused, unless the deletion is the commit's own and visible
-against `HEAD`. `ALLOW_DELETE=1` for the deliberate ones.
+upstream still has is refused, unless the branch meant to drop them — visible against
+`HEAD`, or in an earlier commit since it diverged from the upstream. `ALLOW_DELETE=1`
+for the deliberate ones.
 
 ## Lessons
 
