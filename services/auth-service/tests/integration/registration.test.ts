@@ -11,6 +11,7 @@ import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { execSync } from 'node:child_process';
 import type { FastifyInstance } from 'fastify';
+import { HOOK_TIMEOUT_MS } from './harness';
 
 let container: StartedPostgreSqlContainer;
 let app: FastifyInstance;
@@ -33,12 +34,18 @@ beforeAll(async () => {
 
   const { buildServer } = await import('../../src/server');
   app = await buildServer();
-}, 60_000);
+  // This file used to allow 60s, which a cold `postgres:16-alpine` pull exceeds —
+  // measured at 144s on the machine that first ran it. The suite then failed as a
+  // *hook* timeout, which reads like a broken test rather than a stopwatch, and
+  // the shared harness's own budget is imported here so the two cannot drift.
+}, HOOK_TIMEOUT_MS);
 
 afterAll(async () => {
   if (!RUN_INTEGRATION) return;
-  await app.close();
-  await container.stop();
+  // A timed-out hook leaves `app` and `container` undefined. Closing them anyway
+  // turned one failure into two and buried the first under a TypeError.
+  if (container) await container.stop();
+  if (app) await app.close();
 });
 
 beforeEach(async () => {
