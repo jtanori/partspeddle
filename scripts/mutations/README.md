@@ -54,17 +54,28 @@ surfaces as whatever Prisma throws.
 or merely present: with the catch gone, a missing row must reach the client as `500`
 instead of `404`.
 
-Expected red — the cases that bind to the mapping, not to the write:
+Status: `EXECUTED` — `Test Files 2 failed (2) · Tests 4 failed | 11 passed (15)`, 271s.
+
+The failures, as the run named them:
 
 - `maps P2025 from the profile write to null`
 - `maps P2025 from the user write to null (round 4, finding 1a)`
-- `leaves the user untouched when the profile write fails` (it awaits the call)
-- `answers 404 when the profile row is already gone`
-- `keeps the language when the profile disappears mid-write`
+- `keeps the language when the profile disappears mid-write` → `PrismaClientKnownRequestError`,
+  `code: 'P2025'`, `meta: { modelName: 'BuyerProfile', cause: 'Record to update not found.' }`
+- one more in the same block, `DERIVED` rather than named: `leaves the user untouched when
+the profile write fails` awaits the call, and the raw `Error: buyer profile row not found`
+  it now gets is printed in that block. The runner shows ten lines and the `FAIL` line falls
+  past the cut.
 
-Status: `NOT RUN` — the environment that cut the patch has no Docker and no
-`node_modules`, so this list is a prediction. It becomes evidence when someone runs
-it and replaces this line with the real count.
+**Two corrections to the prediction this replaces.** `answers 404 when the profile row is
+already gone` was expected red and stayed **green**, for a reason worth keeping: the service
+resolves the profile and answers 404 _before_ it calls the repository, so a row that is
+already gone never reaches the write. Only the race path — the row vanishing between the
+check and the write — exercises the mapping, which is exactly why that case calls the
+repository directly.
+
+The `P2025` claim itself is no longer taken from Prisma's documentation: the serializer
+printed `code: 'P2025'` from a real client, with `Record to update not found` in `meta`.
 
 ## M3 — `preferredLang` moved into the profile update
 
@@ -78,16 +89,20 @@ does the catching: `returns the updated row and writes the language to the user,
 the profile` stays **green**, because it passes no `preferredLang` and a spread of
 `undefined` adds nothing. The transaction assertion is not what notices.
 
-Expected red:
+Status: `EXECUTED` — `Test Files 2 failed (2) · Tests 5 failed | 10 passed (15)`, 143s.
 
-- `writes preferredLang to the user inside the same transaction` — `calls` is
-  `['buyerProfile']`, never `['user', 'buyerProfile']`
-- `maps P2025 from the user write to null (round 4, finding 1a)` — with no user write,
-  the missing user raises nothing and the call resolves instead of returning `null`
-- `writes the language to User and the names to BuyerProfile` — Prisma rejects the
-  unknown argument, so the request is a `500`
-- `serves the same values from GET /me` and `keeps the language when the profile
-disappears mid-write`, for the same reason: the validation error precedes `P2025`
+The failures, as the run named them:
 
-Status: `NOT RUN` — same reason as M2. The prediction is `DERIVED` from the test
-bodies plus Prisma's argument validation, not from a run.
+- `writes preferredLang to the user inside the same transaction` → `expected 'EN' to be 'ES'`
+- `maps P2025 from the user write to null (round 4, finding 1a)` → `expected { userId:
+'user-1', firstName: 'Ana' } to be null`: with no user write, the missing user raises
+  nothing and the call succeeds
+- `writes the language to User and the names to BuyerProfile` → `expected 500 to be 200`,
+  with `PrismaClientValidationError` in the log
+- `serves the same values from GET /me` → `expected 'EN' to be 'ES'`
+
+`returns the updated row and writes the language to the user, not the profile` stayed green,
+as predicted: it passes no `preferredLang`, a spread of `undefined` adds nothing, and the
+assertion about the user write is not the one that notices. That is the point of keeping it
+in the file — the suite's transaction assertion is not what makes the split-column claim
+falsifiable.
