@@ -54,8 +54,8 @@ $ ./scripts/pre-commit-selftest.sh
   ✓ ALLOW_DELETE=1 lets a deliberate deletion through
   ✓ allows a deliberate git rm
   ✓ a deletion made by an earlier commit does not refuse this one
-  ✓ falls back to origin/<branch> when no upstream is configured
-  ✓ a configured-but-missing upstream falls back instead of passing silently
+  ✓ no upstream configured: compares against origin/<branch> and refuses
+  ✓ upstream configured, its ref gone: falls back, refuses, and names the ref
   ✓ stays silent when the branch has no upstream
 
 PASS 7  FAIL 0
@@ -68,30 +68,25 @@ tracking, and case 1 fails if the hook stops refusing.
 
 ## Negative control
 
-Four runs of the same selftest, each one a way the guard could be wrong. The last two are the
-hook as it shipped in the first version, before this review round — they are the evidence that the
-two new cases catch real bugs rather than passing vacuously.
+Every run below is the same selftest with one thing broken. The third is the hook as it shipped in
+the first version, before this review round — that is the evidence that the two new cases catch real
+bugs rather than passing vacuously.
 
 ```
 revert -> the subtraction (deletions vs upstream, unfiltered)
-  ✘ expected exit 0 after an earlier deletion, got 1
   ✘ expected exit 0 on a git rm, got 1
+  ✘ expected exit 0 after an earlier deletion, got 1
 PASS 5  FAIL 2
 
 revert -> the whole guard (hook exits 0)
   ✘ expected exit 1 on a stale base, got 0
-  ✘ expected exit 1 via the origin/<branch> fallback, got 0
-  ✘ expected exit 1 when the upstream ref is missing, got 0
+  ✘ no upstream configured: expected exit 1 via the fallback, got 0
+  ✘ upstream configured but its ref gone: expected exit 1, got 0
 PASS 4  FAIL 3
 
 before -> the hook as shipped (one subtraction, @{upstream} trusted)
-  ✓ refuses a tree that drops a file the upstream has
-  ✓ ALLOW_DELETE=1 lets a deliberate deletion through
-  ✓ allows a deliberate git rm
   ✘ expected exit 0 after an earlier deletion, got 1
-  ✓ falls back to origin/<branch> when no upstream is configured
-  ✘ expected exit 1 when the upstream ref is missing, got 0
-  ✓ stays silent when the branch has no upstream
+  ✘ upstream configured but its ref gone: expected exit 1, got 0
 PASS 5  FAIL 2
 ```
 
@@ -101,7 +96,33 @@ branch's own earlier deletion while silently passing when its upstream ref had b
 
 Case 5 passes on both versions, which is the honest way to describe it: the `origin/<branch>`
 fallback existed and worked, but nothing exercised it, so the case is coverage rather than a
-regression test for a bug.
+regression test for a bug. Case 6 is the one that would have caught the silent bypass.
+
+### Why cases 5 and 6 both stay
+
+After the fix they take the same path, and a reviewer is right to look at them twice. Three more
+mutations settle it — each is red on exactly one case:
+
+```
+stand down when the upstream is configured but unusable
+  ✘ upstream configured but its ref gone: expected exit 1, got 0
+PASS 6  FAIL 1
+
+fall back only when a config exists (the mirror image)
+  ✘ no upstream configured: expected exit 1 via the fallback, got 0
+PASS 6  FAIL 1
+
+refuse correctly, but print a ref it never compared against
+  ✘ upstream configured but its ref gone: the refusal did not name origin/work
+PASS 6  FAIL 1
+```
+
+The first is the tempting refactor — treat a broken upstream like no upstream and stay quiet — and
+case 5 stays green through it. The second is the same mistake in reverse. The third exists because
+case 6 also asserts _what the refusal says_, not only that it refused. That assertion was vacuous
+on its first draft: it grepped the whole output for `origin/work`, which the remediation lines print
+whether or not the header is truthful, so a hook that named a ref it never compared against passed
+it. It now reads the first line only.
 
 ## 🖥 Manual Verification
 
@@ -161,6 +182,8 @@ the shipped hook to prove the case is not vacuous.
 | 9   | an earlier deliberate drop does not poison the branch | EXECUTED   | case 4 green now, red on the shipped hook (`PASS 5  FAIL 2`)                   |
 | 10  | a missing upstream ref cannot silence the guard       | EXECUTED   | case 6 green now, red on the shipped hook (`PASS 5  FAIL 2`)                   |
 | 11  | the `origin/<branch>` fallback is exercised           | EXECUTED   | case 5, which passes on both versions — coverage, not a regression             |
+| 12  | cases 5 and 6 are not the same claim                  | EXECUTED   | three mutations, each red on exactly one of them                               |
+| 13  | the message assertion is not vacuous                  | EXECUTED   | the first draft passed a lying-header mutant; narrowed to line 1, now red      |
 | 6   | preflight runs the selftest                           | NOT RUN    | the row is added; preflight needs `node_modules`, absent here                  |
 | 7   | the four real stale commits would be refused          | DERIVED    | each deleted files present on the remote tip; no run reproduced them           |
 | 8   | the pre-push Rust gates pass                          | NOT RUN    | `cargo fmt --all --check` fails on `engines/` in every branch; see Push bypass |
@@ -170,6 +193,7 @@ the shipped hook to prove the case is not vacuous.
 - [x] The hook refuses a stale base and allows a deliberate deletion
 - [x] Both directions proven by mutation, not asserted
 - [x] Every review finding fixed, and the two that could disable the guard now have cases
+- [x] The overlapping-case question answered by mutation, not by assertion
 - [x] The recovery the message prints does not delete the work it rescues
 - [x] Preflight row added next to the other self-tests
 - [x] `L-0005` written and `AGENTS.md` rule 13 wired to it

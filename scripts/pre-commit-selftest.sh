@@ -59,6 +59,13 @@ run_hook() {
   echo $?
 }
 
+# the same, but keeps the combined output in a file so a case can assert on what
+# the hook told the user, not only on whether it refused
+run_hook_keeping_output() {
+  bash "$HOOK" >"$TMP/last-output" 2>&1
+  echo $?
+}
+
 [ -x "$HOOK" ] || {
   printf '  ✘ hook is not executable: %s\n' "$HOOK"
   printf 'PASS 0  FAIL 1\n'
@@ -116,12 +123,20 @@ git branch --unset-upstream work >/dev/null 2>&1 || true
 printf 'mine\n' > mine.txt
 git add mine.txt
 rc="$(run_hook)"
-if [ "$rc" -eq 1 ]; then ok 'falls back to origin/<branch> when no upstream is configured'; else bad "expected exit 1 via the origin/<branch> fallback, got $rc"; fi
+if [ "$rc" -eq 1 ]; then ok 'no upstream configured: compares against origin/<branch> and refuses'; else bad "no upstream configured: expected exit 1 via the fallback, got $rc"; fi
 
 # 6 — the upstream is configured but its remote-tracking ref is gone, which is
 # what a pruned ref or a --single-branch clone leaves behind. `rev-parse` answers
 # the literal string `@{upstream}` there, so a guard that trusts the answer
 # compares against a ref that does not exist, finds nothing, and passes.
+#
+# Cases 5 and 6 look alike and are not. Neither subsumes the other: a hook that
+# stands down whenever the upstream is unusable leaves both red, but one that
+# stands down only when a config exists leaves 5 green and 6 red, and one that
+# falls back only when a config exists does the reverse. 5 pins "unset means
+# compare against origin/<branch>"; 6 pins "configured-but-broken must fall
+# back, never quietly stand down". Case 6 additionally asserts what the refusal
+# said, so it checks a different claim rather than the same one twice.
 mkrepo broken-upstream
 git checkout -qb ahead
 printf 'c\n' > c.txt
@@ -133,8 +148,17 @@ git config branch.work.remote origin
 git config branch.work.merge refs/heads/absent
 printf 'mine\n' > mine.txt
 git add mine.txt
-rc="$(run_hook)"
-if [ "$rc" -eq 1 ]; then ok 'a configured-but-missing upstream falls back instead of passing silently'; else bad "expected exit 1 when the upstream ref is missing, got $rc"; fi
+rc="$(run_hook_keeping_output)"
+if [ "$rc" -ne 1 ]; then
+  bad "upstream configured but its ref gone: expected exit 1, got $rc"
+elif ! head -n 1 "$TMP/last-output" | grep -q 'origin/work'; then
+  # The first line only. Grepping the whole output passed a mutant whose header
+  # named a ref it never compared against, because the remediation below it
+  # mentions the real one — a test satisfied by a line that makes no claim.
+  bad 'upstream configured but its ref gone: the refusal did not name origin/work'
+else
+  ok 'upstream configured, its ref gone: falls back, refuses, and names the ref'
+fi
 
 # 7 — no upstream: nothing to compare, so stay out of the way.
 dir="$TMP/noup"
