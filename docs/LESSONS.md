@@ -147,12 +147,14 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
 
 ### L-0002 — A handover must carry its own state
 
-- **When.** 2026-11-17 · PR #32 handovers · **recurrence: 3×**
+- **When.** 2026-11-17 · PR #32 handovers, and 2026-11-18 · the mutants handover · **recurrence: 4×**
 - **Scenario.** Three handover blocks failed on the recipient's machine: one switched to a
   misspelled branch, one cited a SHA the recipient's clone had never fetched
   (`fatal: bad revision 'caca5ad'`), and one would have failed on a `package.json` conflict
   because the target branch was behind `main`. Each time the recipient had to diagnose state
-  the block should have established itself.
+  the block should have established itself. A fourth block, a day later, opened with
+  `git cherry-pick 2b9ec1b 88af3c5` and no `git fetch` above it; the recipient's clone answered
+  `fatal: bad revision '2b9ec1b'` — the same error, word for word, as the second.
 - **Mechanism.** The block was written from the author's working state, which already contained
   the fetch, the branch and the objects. Nothing in the block re-created that state, so it only
   worked where it was written.
@@ -164,9 +166,14 @@ Entries are never deleted. If one stops being true, mark it superseded and link 
   **Promotion path:** commit handovers as `scripts/land-*.sh` (as `land-pr21.sh` already is)
   instead of pasting them into chat, then have preflight smoke-run each one in a worktree at
   the ref it names. A wrong branch name or an unfetched SHA then fails a script, not a person.
-- **Recurrence.** Third occurrence. The first two were called out and then repeated, which is
-  the definition of a lesson that needs a guard — but the only guard available is the
-  discipline of running the block, so it stays on the attention list.
+- **Recurrence.** Fourth occurrence. Three were called out and then repeated, which is the
+  definition of a lesson that needs a guard — but the only guard available is the discipline of
+  running the block, so it stays on the attention list. The fourth says something the first
+  three did not: the entry already named the fix, in the imperative, addressed to the reader,
+  and the author of the fourth block had read it. A sentence telling someone what to remember
+  does not reach the moment the block is written, which happens in the author's clone where
+  the objects are already present. That is the argument for the promotion path below rather
+  than for a fifth sentence.
 
 ### L-0003 — A test that cannot fail is not evidence
 
