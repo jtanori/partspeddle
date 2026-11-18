@@ -1,0 +1,21 @@
+diff --git a/services/auth-service/src/services/prisma-repository.ts b/services/auth-service/src/services/prisma-repository.ts
+index 469d81a..28daacc 100644
+--- a/services/auth-service/src/services/prisma-repository.ts
++++ b/services/auth-service/src/services/prisma-repository.ts
+@@ -242,15 +242,9 @@ export class PrismaAuthRepository implements AuthRepository {
+     try {
+       return (await this.prisma.$transaction(async (transaction) => {
+         const tx = transaction as unknown as BuyerProfileTransaction;
+-        if (input.preferredLang !== undefined) {
+-          await tx.user.update({
+-            where: { id },
+-            data: { preferredLang: input.preferredLang },
+-          });
+-        }
+         return (await tx.buyerProfile.update({
+           where: { userId: id },
+-          data: input.profile,
++          data: { ...input.profile, preferredLang: input.preferredLang },
+         })) as unknown as BuyerProfileRecord;
+       })) as BuyerProfileRecord;
+     } catch (error) {

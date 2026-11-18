@@ -57,6 +57,19 @@ const WRONG_PASSWORD = 'WrongPass123!';
  */
 const MAX_RATIO_DEVIATION = 0.25;
 
+/**
+ * Every phase below runs `PAIRS + WARMUP_PAIRS` interleaved logins and is
+ * dominated by deliberate sleeps, so how long it takes is a function of how busy
+ * the host is. This file measured 58.0s against vitest's 60s default — 1.9s of
+ * margin — and the first phase alone went past 60s on a laptop under memory
+ * pressure, which reads as a broken test instead of a busy one.
+ *
+ * The global default stays where it is, because it is the hang detector for
+ * every other suite. The budget is widened here, where the runtime is deliberate
+ * and known: 240s is roughly four times the worst phase measured under load.
+ */
+const PHASE_TIMEOUT_MS = 240_000;
+
 /** Below this median, a ratio is meaningless noise; fall back to a floor. */
 const MIN_BASE_MS = 20;
 const SMALL_BASE_MAX_DIFF_MS = 5;
@@ -204,7 +217,7 @@ describe('login timing: unknown email vs wrong password (Issue #20)', () => {
   it('returns the same response for both paths', async () => {
     const result = await runPhase(0);
     expect([...result.codes]).toEqual(['INVALID_CREDENTIALS']);
-  });
+  }, PHASE_TIMEOUT_MS);
 
   it('performs the same number of writes on both paths (Issue #20)', async () => {
     const result = await runPhase(0);
@@ -212,7 +225,7 @@ describe('login timing: unknown email vs wrong password (Issue #20)', () => {
     // With 4ms writes that is ~8ms of difference per rejected login.
     expect(median(result.writesUnknown)).toBe(median(result.writesKnown));
     expect(median(result.writesKnown)).toBe(2);
-  });
+  }, PHASE_TIMEOUT_MS);
 
   it('verification itself is symmetric (what the dummy hash buys)', async () => {
     const result = await runPhase(0);
@@ -226,7 +239,7 @@ describe('login timing: unknown email vs wrong password (Issue #20)', () => {
     } else {
       expect(Math.abs(ratio - 1)).toBeLessThanOrEqual(MAX_RATIO_DEVIATION);
     }
-  });
+  }, PHASE_TIMEOUT_MS);
 
   it('the second phase adds no asymmetry', async () => {
     const writeLatencyMs = 4;
@@ -239,5 +252,5 @@ describe('login timing: unknown email vs wrong password (Issue #20)', () => {
     // symmetry is removed (0 writes against 2) and this one only corroborates.
     const slack = Math.max(5, 0.15 * median(result.unknown));
     expect(Math.abs(diff)).toBeLessThanOrEqual(slack);
-  });
+  }, PHASE_TIMEOUT_MS);
 });

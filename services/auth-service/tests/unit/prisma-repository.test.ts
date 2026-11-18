@@ -69,6 +69,56 @@ function transactionalClient(
   return { prisma: prisma as unknown as FakeClient, state, calls };
 }
 
+/**
+ * The fake above cannot fail on this bug: its `$transaction` is an arrow
+ * function, so it never reads `this`. Prisma's is a method that reads
+ * `this._engineConfig`, which is why the first real database run threw
+ * `Cannot read properties of undefined (reading '_engineConfig')` on every
+ * `PATCH /buyer` while this suite stayed green.
+ *
+ * The fake below is a plain method, so the detached form cannot pass it. The
+ * second case proves that: it performs the detachment deliberately and expects
+ * the throw.
+ */
+describe('PrismaAuthRepository.updateBuyerProfile — the method is called on the client', () => {
+  function boundClient() {
+    const tx = {
+      user: { update: async () => ({}) },
+      buyerProfile: { update: async () => ({ userId: 'user-1', firstName: 'Ana' }) },
+    };
+    const client = {
+      _engineConfig: { marker: true },
+      user: tx.user,
+      buyerProfile: tx.buyerProfile,
+      async $transaction<T>(fn: (t: typeof tx) => Promise<T>): Promise<T> {
+        if (!this._engineConfig) {
+          throw new TypeError("Cannot read properties of undefined (reading '_engineConfig')");
+        }
+        return fn(tx);
+      },
+    };
+    return client as unknown as FakeClient;
+  }
+
+  it('runs the callback against the real client', async () => {
+    const repository = new PrismaAuthRepository(boundClient());
+    await expect(
+      repository.updateBuyerProfile('user-1', {
+        preferredLang: 'ES',
+        profile: { firstName: 'Ana' },
+      }),
+    ).resolves.toMatchObject({ firstName: 'Ana' });
+  });
+
+  it('throws when the method is detached, which is what the fix removes', async () => {
+    const client = boundClient() as unknown as {
+      $transaction: <T>(fn: () => Promise<T>) => Promise<T>;
+    };
+    const detached = client.$transaction;
+    await expect(detached(async () => null)).rejects.toThrow('_engineConfig');
+  });
+});
+
 describe('PrismaAuthRepository.findProfile', () => {
   it('lifts both relations out of the row and keeps the rest as the user', async () => {
     const row = {
